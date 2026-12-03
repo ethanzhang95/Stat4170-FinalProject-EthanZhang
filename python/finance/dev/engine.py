@@ -395,7 +395,7 @@ CFG = {
              "bagging_fraction": 1.0, "num_threads": 12, "deterministic": True, "force_row_wise": True,
              "verbosity": -1},
     # fixed tuning grid, run once: each size takes the cell with the best validation loss
-    "tree_grid": {"learning_rate": [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1],
+    "tree_grid": {"learning_rate": [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2],
                   "min_data_in_leaf": [500, 5000]},
     "n_trees": 2000,
     "sizes": {"W1": 32, "W2": 512, "W3": 2000},
