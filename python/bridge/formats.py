@@ -21,7 +21,20 @@ events.bin   header EVENT_HEADER, then one EVENT_DTYPE record per tape event, in
 reference_<name>.bin  header REF_HEADER, then for n rows: has_mid uint8[n], m2 int64[n]
   (bid + ask in $1e-6 units), X float64[n * n_features] row-major, raw float64[n * n_models]
   row-major in the model order given by the manifest. Rows are tape events first_seq .. first_seq + n - 1,
-  with features computed from a fresh state at the first row.
+  with features computed from a fresh state at the first row. Sections after has_mid are not
+  8-byte aligned, so readers copy them out rather than reading in place.
+
+stream.bin   header EVENT_HEADER (magic HPST), then EVENT_DTYPE records: every tape event in order,
+  plus one kind-2 record (prescribed fill) right after the trade that caused it. A fill record has
+  seq = the triggering trade's seq, t_us = that trade's time, p1 = fill price, s1 = signed size
+  (+ bought, - sold), p2 = s2 = 0, flags = 0. Feature code ignores kind 2.
+
+sample.bin   header SAMPLE_HEADER, then seq uint64[n], X float64[n * n_features], raw float64[n * n_models]:
+  every SAMPLE_STEP-th full-day event that has a mid, features from the full-day stream.
+
+decisions_<name>.bin  header DEC_HEADER, then DECISION_DTYPE records, one per stream message from
+  stream index first .. first + n - 1. Taken from the real quote_tick driven by PrescribedBroker.
+  Canonical: a side that is off has price 0, pred_seq = NO_PRED when no prediction is held.
 """
 import struct
 
@@ -43,6 +56,18 @@ NODE_DTYPE = np.dtype({"names": ["feature", "left", "right", "value"],
                        "offsets": [0, 4, 8, 16], "itemsize": 24})
 FLAG_DARK, FLAG_GOOD = 1, 2
 KIND_LINEAR, KIND_TREES = 0, 1
+KIND_QUOTE, KIND_TRADE, KIND_FILL = 0, 1, 2
+
+STREAM_MAGIC, SAMPLE_MAGIC, DEC_MAGIC = b"HPST", b"HPRS", b"HPDC"
+SAMPLE_HEADER = struct.Struct("<4sIQII8x")        # magic, version, n_rows, n_features, n_models, padding -> 32 B
+DEC_HEADER = struct.Struct("<4sIQQII")            # magic, version, n, first (stream index), model id, reserved -> 32 B
+DECISION_DTYPE = np.dtype({"names": ["bid_px", "ask_px", "pred_seq", "inv", "shift", "flags"],
+                           "formats": ["<i8", "<i8", "<u8", "<i4", "i1", "u1"],
+                           "offsets": [0, 8, 16, 24, 28, 29], "itemsize": 32})
+# flags: bit0 bid on, bit1 ask on, bit2 bid sent, bit3 ask sent, bit4 bid cancelled, bit5 ask cancelled
+DEC_BID_ON, DEC_ASK_ON, DEC_BID_SENT, DEC_ASK_SENT, DEC_BID_CXL, DEC_ASK_CXL = (1 << k for k in range(6))
+NO_PRED = np.uint64(2**64 - 1)
+SAMPLE_STEP = 100
 
 
 # ---------------------------------------------------------------- events
@@ -167,3 +192,76 @@ def read_reference(path):
         raw = np.frombuffer(f.read(8 * n * n_models), dtype="<f8").reshape(n, n_models)
         assert f.read() == b"", "trailing bytes"
     return {"first_seq": first_seq, "has_mid": has_mid, "m2": m2, "X": X, "raw": raw}
+
+
+# ---------------------------------------------------------------- merged stream (tape events + prescribed fills)
+def write_stream(path, rec, tape_hash_hex):
+    with open(path, "wb") as f:
+        f.write(EVENT_HEADER.pack(STREAM_MAGIC, FORMAT_VERSION, len(rec), int(tape_hash_hex, 16), 0))
+        f.write(np.ascontiguousarray(rec, dtype=EVENT_DTYPE).tobytes())
+
+
+def read_stream(path):
+    with open(path, "rb") as f:
+        magic, version, n, tape_hash, _ = EVENT_HEADER.unpack(f.read(EVENT_HEADER.size))
+        assert magic == STREAM_MAGIC and version == FORMAT_VERSION, (magic, version)
+        rec = np.frombuffer(f.read(), dtype=EVENT_DTYPE)
+    assert len(rec) == n
+    return rec, f"{tape_hash:016x}"
+
+
+def merge_fills(events, fill_seq, fill_px, fill_signed):
+    """Tape records plus one kind-2 record right after each triggering trade (fill_seq sorted, unique)."""
+    fill_seq = np.asarray(fill_seq, dtype=np.int64)
+    assert (np.diff(fill_seq) >= 0).all(), "fills must be in tape order"
+    assert (events["kind"][fill_seq] == KIND_TRADE).all(), "fills must follow trades"
+    fills = np.zeros(len(fill_seq), dtype=EVENT_DTYPE)
+    fills["seq"] = fill_seq
+    fills["t_us"] = events["t_us"][fill_seq]
+    fills["p1"] = fill_px
+    fills["s1"] = fill_signed
+    fills["kind"] = KIND_FILL
+    pos = fill_seq + 1 + np.arange(len(fill_seq))          # final position of each fill record
+    out = np.zeros(len(events) + len(fills), dtype=EVENT_DTYPE)
+    is_fill = np.zeros(len(out), dtype=bool)
+    is_fill[pos] = True
+    out[is_fill] = fills
+    out[~is_fill] = events
+    return out
+
+
+# ---------------------------------------------------------------- full-day feature sample
+def write_sample(path, seq, X, raw):
+    n, n_features = X.shape
+    with open(path, "wb") as f:
+        f.write(SAMPLE_HEADER.pack(SAMPLE_MAGIC, FORMAT_VERSION, n, n_features, raw.shape[1]))
+        f.write(np.asarray(seq, dtype="<u8").tobytes())
+        f.write(np.ascontiguousarray(X, dtype="<f8").tobytes())
+        f.write(np.ascontiguousarray(raw, dtype="<f8").tobytes())
+
+
+def read_sample(path):
+    with open(path, "rb") as f:
+        magic, version, n, n_features, n_models = SAMPLE_HEADER.unpack(f.read(SAMPLE_HEADER.size))
+        assert magic == SAMPLE_MAGIC and version == FORMAT_VERSION, (magic, version)
+        seq = np.frombuffer(f.read(8 * n), dtype="<u8")
+        X = np.frombuffer(f.read(8 * n * n_features), dtype="<f8").reshape(n, n_features)
+        raw = np.frombuffer(f.read(8 * n * n_models), dtype="<f8").reshape(n, n_models)
+        assert f.read() == b"", "trailing bytes"
+    return {"seq": seq, "X": X, "raw": raw}
+
+
+# ---------------------------------------------------------------- reference decisions
+def write_decisions(path, first, model_id, dec):
+    with open(path, "wb") as f:
+        f.write(DEC_HEADER.pack(DEC_MAGIC, FORMAT_VERSION, len(dec), first, model_id, 0))
+        f.write(np.ascontiguousarray(dec, dtype=DECISION_DTYPE).tobytes())
+
+
+def read_decisions(path):
+    with open(path, "rb") as f:
+        magic, version, n, first, model_id, _ = DEC_HEADER.unpack(f.read(DEC_HEADER.size))
+        assert magic == DEC_MAGIC and version == FORMAT_VERSION, (magic, version)
+        dec = np.frombuffer(f.read(), dtype=DECISION_DTYPE)
+    assert len(dec) == n
+    return {"first": first, "model_id": model_id, "dec": dec}
