@@ -859,3 +859,69 @@ def window_pnl(sub, shift_ticks=None, latency_ms=CFG["pnl_latency_ms"]):
         out["capture"] = float((f["sign"] * (f["mid"] - f["price"])).mean())
         out["markout_5s"] = float((f["sign"] * (mid_at(sub, f["t"].values + 5) - f["price"])).mean())
     return out
+
+
+# CELL: eventtime
+import bisect
+
+
+def decision_schedule(t_us, d_in_us, service_us):
+    """Event-time rule 2 (plan v6 6.2): event i becomes visible at t_i + d_in, and the strategy handles
+    events in order, one at a time. A decision starts at max(visible, previous finish) and finishes
+    service_us later. Returns integer start and finish times in microseconds.
+
+    With a constant service time s the recurrence finish_i = max(t_i + d_in, finish_{i-1}) + s has the
+    closed form finish_i = s*(i+1) + max_{j<=i}(t_j + d_in - s*j), so no Python loop is needed."""
+    t = np.asarray(t_us, dtype=np.int64)
+    s = int(service_us)
+    k = np.arange(len(t), dtype=np.int64)
+    finish = s * (k + 1) + np.maximum.accumulate(t + int(d_in_us) - s * k)
+    return finish - s, finish
+
+
+def background_source(start_us, feat_us, model_us):
+    """Event-time rule 3: background model thread. The snapshot of event i is published at
+    start_i + feat_us. Whenever the worker is free it takes the newest published snapshot and finishes
+    model_us later. Each decision reads its prediction at start_i + feat_us and uses the newest one
+    finished by then. Returns, per decision, the index of the event whose snapshot it used (-1 if none),
+    and how many snapshots the worker skipped in total."""
+    pub = np.asarray(start_us, dtype=np.int64) + int(feat_us)
+    n = len(pub)
+    src = np.full(n, -1, dtype=np.int64)
+    done_t, done_src = [], []              # finished predictions, in finish order
+    free, nxt, used = 0, 0, -1             # worker free time, next decision to serve, last snapshot used
+    skipped = 0
+    for i in range(n):
+        read = pub[i]
+        # run the worker up to this read point
+        while True:
+            begin = max(free, pub[used + 1]) if used + 1 < n else None
+            if begin is None or begin > read:
+                break
+            newest = int(np.searchsorted(pub, begin, side="right")) - 1   # newest snapshot published by then
+            skipped += newest - used - 1
+            used = newest
+            free = begin + int(model_us)
+            done_t.append(free)
+            done_src.append(newest)
+        j = bisect.bisect_right(done_t, read) - 1                           # newest prediction finished by read
+        src[i] = done_src[j] if j >= 0 else -1
+    return src, skipped
+
+
+# CELL: lifetime
+def signal_lifetime(F, t, rows, reaction_us, raw, cutoff):
+    """Plan v6 6.3. For each reaction time R (2 x one-way delay + service): the share of next mid moves
+    that arrive later than R after the event, i.e. moves a quote update could still act on, and the
+    model's hit rate on just those moves when its shift fires. rows: labelled events of one block."""
+    gap = F["end_next_move"][rows] - t[rows]
+    up = F["y_next_move"][rows] > 0.5
+    fired = np.abs(raw) > cutoff
+    right = (raw > 0) == up
+    out = []
+    for R in np.atleast_1d(reaction_us):
+        late = gap > R
+        f = late & fired
+        out.append({"reaction_us": float(R), "share_actionable": float(late.mean()),
+                    "fired_share": float(f.mean()), "hit_rate_when_fired": float(right[f].mean()) if f.any() else np.nan})
+    return pd.DataFrame(out)
