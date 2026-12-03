@@ -1,0 +1,23 @@
+# Environments and builds
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+build/
+cmake-build-*/
+
+# Licensed tape and anything derived from it: never commit or share
+data
+cache
+logs
+results
+
+# Plan documents and review notes (working notes, not deliverables)
+planning/
+*.docx
+~$*
+ProjectPlan*_Feedback.md
+ProjectPlanning.md
+
+# OS
+.DS_Store
