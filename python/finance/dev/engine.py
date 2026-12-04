@@ -925,3 +925,374 @@ def signal_lifetime(F, t, rows, reaction_us, raw, cutoff):
         out.append({"reaction_us": float(R), "share_actionable": float(late.mean()),
                     "fired_share": float(f.mean()), "hit_rate_when_fired": float(right[f].mean()) if f.any() else np.nan})
     return pd.DataFrame(out)
+
+
+# CELL: exchange
+# Plan v7 2.1 and 6.2, design doc 4.3 and 4.6. The exchange's rules for our orders and an exact
+# event-time loop around them. The C++ matcher and its deterministic simulation are ports of this
+# cell, and the two must produce identical ledgers.
+import heapq
+from dataclasses import dataclass
+
+from fake_broker import OrderAccepted
+
+
+@dataclass
+class OrderRejected:
+    order_id: int
+    side: str
+
+
+@dataclass
+class CancelResult:
+    order_id: int
+    side: str
+    cancelled: bool       # False: the order was no longer live (already filled, rejected or cancelled)
+
+
+SIDES = ("buy", "sell")
+NEW_IN, CXL_IN, ACK, REJECT, CXL_DONE, CXL_NOTLIVE, FILL = range(1, 8)   # ledger record kinds
+BY_QUEUE, BY_THROUGH, BY_CROSS = 1, 2, 3                                  # why a fill happened
+
+
+def et_arrays(tape):
+    """Integer views of the tape for the matcher: prices in $1e-6, quote sizes and trade sizes in shares."""
+    ev = to_events(tape)
+    quote = tape["kind"] == 0
+    raw = np.round(tape["s1"]).astype(np.int64), np.round(tape["s2"]).astype(np.int64)
+    assert not (raw[0][quote] % 100).any() and not (raw[1][quote] % 100).any(), "quote sizes are whole shares x 100"
+    return {"t_us": ev["t"], "kind": tape["kind"], "p1": ev["p1"], "p2": ev["p2"],
+            "s1": np.where(quote, raw[0] // 100, np.floor(tape["s1"]).astype(np.int64)),   # trades: int(size), as CS3
+            "s2": np.where(quote, raw[1] // 100, 0),
+            "lit_good": tape["good"] & ~tape["dark"]}
+
+
+class Matcher:
+    """The exchange's rules for our orders, in integers and with no clock of its own: every call is
+    given its exchange time ex (ns). sink(ex, kind, cl_id, side, px, qty, tape_index, reason) records
+    the ledger and delivers reports. Legacy calls (replace=True, cancel by side) reproduce CS3's
+    FakeBroker, where a new order silently replaces the one on its side."""
+
+    def __init__(self, X, sink, post_only=True, cross_fill=True):
+        self.kind, self.p1, self.p2, self.s1, self.s2, self.ok = (X[k] for k in ("kind", "p1", "p2", "s1", "s2", "lit_good"))
+        self.sink, self.post_only, self.cross_fill = sink, post_only, cross_fill
+        self.live = {"buy": None, "sell": None}           # [cl_id, px, size, shares ahead]
+        self.bid = self.ask = None
+        self.bid_sz = self.ask_sz = 0
+        self.m2 = None                                    # bid + ask of the last valid quote
+
+    def on_new(self, cl, side, px, size, ex, replace=False):
+        self.sink(ex, NEW_IN, cl, side, px, size, -1, 0)
+        if replace:
+            self.live[side] = None
+        assert self.live[side] is None, "two live orders on one side"
+        if self.post_only and self.bid is not None and (px >= self.ask if side == "buy" else px <= self.bid):
+            self.sink(ex, REJECT, cl, side, px, size, -1, 0)
+            return
+        if self.bid is None:
+            ahead = 0
+        elif side == "buy":
+            ahead = 0 if px > self.bid else self.bid_sz     # inside the spread: nobody ahead
+        else:
+            ahead = 0 if px < self.ask else self.ask_sz
+        self.live[side] = [cl, px, size, ahead]
+        self.sink(ex, ACK, cl, side, px, size, -1, 0)
+
+    def on_cancel(self, cl, side, ex, by_side=False):
+        self.sink(ex, CXL_IN, cl, side, 0, 0, -1, 0)
+        o = self.live[side]
+        if o is not None and (by_side or o[0] == cl):
+            self.live[side] = None
+            self.sink(ex, CXL_DONE, o[0], side, o[1], o[2], -1, 0)
+        else:
+            self.sink(ex, CXL_NOTLIVE, cl, side, 0, 0, -1, 0)
+
+    def _fill(self, side, o, qty, ex, i, reason):
+        self.live[side] = None
+        self.sink(ex, FILL, o[0], side, o[1], qty, i, reason)
+
+    def on_tape(self, i, ex):
+        if self.kind[i] == 0:
+            bid, ask = int(self.p1[i]), int(self.p2[i])
+            self.bid, self.ask, self.bid_sz, self.ask_sz = bid, ask, int(self.s1[i]), int(self.s2[i])
+            if ask > bid:
+                self.m2 = bid + ask
+            if self.cross_fill:                               # the market moved onto our resting price
+                o = self.live["buy"]
+                if o is not None and o[1] >= ask:
+                    self._fill("buy", o, o[2], ex, i, BY_CROSS)
+                o = self.live["sell"]
+                if o is not None and o[1] <= bid:
+                    self._fill("sell", o, o[2], ex, i, BY_CROSS)
+            for side, best, shown in (("buy", bid, self.bid_sz), ("sell", ask, self.ask_sz)):
+                o = self.live[side]
+                if o is not None and o[1] == best:            # at the touch: no more ahead than is shown
+                    o[3] = min(o[3], shown)
+        elif self.ok[i]:                                      # eligible lit print
+            p, q = int(self.p1[i]), int(self.s1[i])
+            for side in SIDES:
+                o = self.live[side]
+                if o is None:
+                    continue
+                if (p < o[1]) if side == "buy" else (p > o[1]):
+                    self._fill(side, o, o[2], ex, i, BY_THROUGH)
+                elif p == o[1]:                               # the print eats the queue ahead of us first
+                    left = q - o[3]
+                    o[3] = max(o[3] - q, 0)
+                    if left >= 1:
+                        self._fill(side, o, min(o[2], left), ex, i, BY_QUEUE)
+
+
+LEDGER_COLS = ["ex_ns", "kind", "cl_id", "side", "px", "qty", "tape_idx", "reason"]
+
+
+class EventTimeBroker:
+    """Plan v7 6.2: one exchange (Matcher) and one strategy joined by fixed one-way delays, with a fixed
+    service time per strategy decision. Every step is an integer-nanosecond event, processed in one
+    order: time, then [tape, our messages in the order sent] at the exchange, then [market event,
+    report] at the strategy.
+
+    The strategy handles one message per decision, like the C++ hot path: step(broker, book, cfg) is
+    quote_tick (CS3 calls send_limit_order / cancel_order) or quote_tick_et (new_order / cancel by ID).
+    Tape event i happens at the exchange at t_us[i] * 1000 ns and the strategy sees it d_in later.
+    A decision starts at max(visible, previous finish) and its orders reach the exchange at
+    finish + d_out. Reports reach the strategy d_in after the exchange sends them."""
+
+    def __init__(self, tape, X, i0, i1, d_in_ns, d_out_ns, service_ns, post_only=True, cross_fill=True,
+                 tape_first=True):
+        self.tape, self.X, self.i0, self.i1 = tape, X, i0, i1
+        self.d_in, self.d_out, self.service = int(d_in_ns), int(d_out_ns), int(service_ns)
+        # Our messages keep the order they were sent in (one TCP connection), so cancels and new orders
+        # share a priority. CS3's latency broker releases them before a tape event at the same time,
+        # and v7 puts the tape first.
+        self.p_tape, self.p_cxl, self.p_new = (0, 1, 1) if tape_first else (2, 0, 0)
+        self.ledger, self.fills, self.orders = [], [], {}
+        self.matcher = Matcher(X, self._sink, post_only, cross_fill)
+        self.last_event = -1
+        self.decisions = 0
+        self._next_id = 1
+        self._msgs, self._out = [], []
+        self._heap, self._seq = [], 0
+
+    # ---------------------------------------------------------------- strategy side API
+    def poll(self):
+        m, self._msgs = self._msgs, []
+        return m
+
+    def _register(self, side, price, size):
+        cl = self._next_id
+        self._next_id += 1
+        self.orders[cl] = {"side": side, "price": price, "px": int(round(price * PX)), "size": size}
+        return cl
+
+    def new_order(self, side, price, size):
+        cl = self._register(side, price, size)
+        self._out.append((self.p_new, "new", cl))
+        return cl
+
+    def cancel(self, cl):
+        self._out.append((self.p_cxl, "cxl", cl))
+
+    def send_limit_order(self, side, price, size):          # CS3 call: replaces the order on that side
+        self._out.append((self.p_new, "new_replace", self._register(side, price, size)))
+
+    def cancel_order(self, side):                            # CS3 call: cancels whatever rests on that side
+        self._out.append((self.p_cxl, "cxl_side", side))
+
+    # ---------------------------------------------------------------- exchange side
+    def _push(self, t, prio, item):
+        heapq.heappush(self._heap, (t, prio, self._seq, item))
+        self._seq += 1
+
+    def _sink(self, ex, kind, cl, side, px, qty, i, reason):
+        self.ledger.append((ex, kind, cl, side, px, qty, i, reason))
+        if kind == ACK:
+            msg = OrderAccepted(cl, side)
+        elif kind == REJECT:
+            msg = OrderRejected(cl, side)
+        elif kind in (CXL_DONE, CXL_NOTLIVE):
+            msg = CancelResult(cl, side, kind == CXL_DONE)
+        elif kind == FILL:
+            o = self.orders[cl]
+            m2 = self.matcher.m2
+            self.fills.append((float(self.tape["t"][i]), side, o["price"], qty, m2 / 2 / PX if m2 else np.nan, reason))
+            msg = OrderFilled(cl, side, o["price"], qty)
+        else:
+            return
+        self._push(ex + self.d_in, 4, ("report", msg))
+
+    # ---------------------------------------------------------------- the loop
+    def run(self, step, book, cfg):
+        t_ex = (self.X["t_us"][self.i0:self.i1] * 1000).tolist()
+        n, j, k = len(t_ex), 0, 0
+        queue, busy = deque(), False
+        heap, d_in = self._heap, self.d_in
+
+        def start(now):
+            inp = queue.popleft()
+            if inp[0] == "market":
+                i = inp[1]
+                self.last_event = i
+                tp = self.tape
+                if tp["kind"][i] == 0:
+                    msg = QuoteUpdate(float(tp["t"][i]), float(tp["p1"][i]), float(tp["p2"][i]))
+                else:
+                    msg = TradePrint(float(tp["t"][i]), float(tp["p1"][i]), int(tp["s1"][i]))
+            else:
+                msg = inp[1]
+            self._msgs, self._out = [msg], []
+            step(self, book, cfg)
+            self.decisions += 1
+            finish = now + self.service
+            for prio, what, arg in self._out:
+                if what in ("new", "new_replace"):
+                    self.orders[arg]["sent_ns"] = finish
+                    self.orders[arg]["trigger"] = self.last_event if inp[0] == "market" else -1
+                self._push(finish + self.d_out, prio, (what, arg))
+            self._push(finish, 5, ("done", None))
+
+        while True:
+            best, src = None, None
+            if j < n:
+                best, src = (t_ex[j], self.p_tape, -1), "tape"
+            if k < n and (best is None or (t_ex[k] + d_in, 3, -1) < best):
+                best, src = (t_ex[k] + d_in, 3, -1), "market"
+            if heap and (best is None or heap[0][:3] < best):
+                src = "heap"
+            if src is None:
+                break
+            if src == "tape":
+                self.matcher.on_tape(self.i0 + j, t_ex[j])
+                j += 1
+            elif src == "market":
+                queue.append(("market", self.i0 + k))
+                k += 1
+                if not busy:
+                    busy = True
+                    start(best[0])
+            else:
+                now, _, _, (what, arg) = heapq.heappop(heap)
+                if what == "report":
+                    queue.append(("report", arg))
+                    if not busy:
+                        busy = True
+                        start(now)
+                elif what == "done":
+                    busy = False
+                    if queue:
+                        busy = True
+                        start(now)
+                elif what == "new" or what == "new_replace":
+                    o = self.orders[arg]
+                    o["arrive_ns"] = now
+                    self.matcher.on_new(arg, o["side"], o["px"], o["size"], now, replace=what == "new_replace")
+                elif what == "cxl":
+                    self.matcher.on_cancel(arg, self.orders[arg]["side"], now)
+                else:                                             # cxl_side
+                    self.matcher.on_cancel(0, arg, now, by_side=True)
+        return self
+
+
+def et_book(tape, i0):
+    """A fresh book that has already seen the tape before event i0 (the C++ trader's warm-up), flat."""
+    book = new_book()
+    q = np.flatnonzero(tape["kind"][:i0] == 0)
+    if len(q):
+        i = q[-1]
+        book["time"], book["best_bid"], book["best_ask"] = float(tape["t"][i]), float(tape["p1"][i]), float(tape["p2"][i])
+        v = q[tape["p2"][q] > tape["p1"][q]]
+        if len(v):
+            book["mid"] = 0.5 * (float(tape["p1"][v[-1]]) + float(tape["p2"][v[-1]]))
+    return book
+
+
+class _OrderIds:
+    """What quote_tick sees inside quote_tick_et: its CS3 send and cancel calls become cancel-by-ID plus
+    a new order, and its poll only returns the messages quote_tick already understands."""
+
+    def __init__(self, broker, om, msgs):
+        self._b, self._om, self._msgs = broker, om, msgs
+
+    def __getattr__(self, name):                 # e.g. last_event, read by the shift function
+        return getattr(self._b, name)
+
+    def poll(self):
+        return self._msgs
+
+    def _retire(self, side):
+        cur = self._om["current"][side]
+        if cur is not None:
+            self._b.cancel(cur)
+            self._om["older"].add(cur)
+            self._om["current"][side] = None
+
+    def send_limit_order(self, side, price, size):
+        self._retire(side)
+        self._om["current"][side] = self._b.new_order(side, price, size)
+
+    def cancel_order(self, side):
+        self._retire(side)
+
+
+def quote_tick_et(broker, book, cfg):
+    """quote_tick (unchanged) plus the order manager of plan v7 3.2. A fill of the current order goes to
+    quote_tick as before (inventory, cash, and the side is re-sent). A fill of an order we already
+    replaced changes inventory and cash only. A post-only reject clears its side so it is re-sent.
+    Cancel results retire the old order."""
+    om = book.setdefault("om", {"current": {"buy": None, "sell": None}, "older": set(), "max_older": 0})
+    msgs = []
+    for m in broker.poll():
+        if isinstance(m, OrderFilled):
+            if om["current"][m.side] == m.order_id:
+                om["current"][m.side] = None
+                msgs.append(m)
+            else:
+                om["older"].discard(m.order_id)
+                sign = 1 if m.side == "buy" else -1
+                book["inventory"] += sign * m.size
+                book["cash"] -= sign * m.price * m.size
+        elif isinstance(m, OrderRejected):
+            if om["current"][m.side] == m.order_id:
+                om["current"][m.side] = None
+                book["working"][m.side] = None
+        elif isinstance(m, CancelResult):
+            om["older"].discard(m.order_id)
+        elif not isinstance(m, OrderAccepted):
+            msgs.append(m)
+    quote_tick(_OrderIds(broker, om, msgs), book, cfg)
+    om["max_older"] = max(om["max_older"], len(om["older"]))
+
+
+def et_shift(shift_ticks):
+    """cfg["shift"] for the event-time engine: the one-tick shift held after the newest market event."""
+    return lambda b: float(shift_ticks[b.last_event]) * TICK if b.last_event >= 0 else 0.0
+
+
+def run_et(tape, X, t0, t1, shift_ticks=None, latency_ms=1.0, service_us=0.0, ids=True, **rules):
+    """The event-time engine on [t0, t1) seconds, starting flat with a warmed-up book. latency_ms is the
+    one-way delay both ways (CS3's L). ids=False drives the original quote_tick through CS3's replace
+    calls (for the bridge table). rules: post_only, cross_fill, tape_first."""
+    i0, i1 = (int(x) for x in np.searchsorted(tape["t"], [t0, t1], side="left"))
+    d = int(round(latency_ms * 1e6))
+    b = EventTimeBroker(tape, X, i0, i1, d, d, int(round(service_us * 1000)), **rules)
+    book = et_book(tape, i0)
+    cfg = {} if shift_ticks is None else {"shift": et_shift(shift_ticks)}
+    b.run(quote_tick_et if ids else quote_tick, book, cfg)
+    fills = pd.DataFrame(b.fills, columns=["t", "side", "price", "size", "mid", "reason"])
+    fills["sign"] = np.where(fills["side"] == "buy", 1, -1)
+    ledger = pd.DataFrame(b.ledger, columns=LEDGER_COLS)
+    q = int((fills["sign"] * fills["size"]).sum())
+    assert q == book["inventory"], "the strategy's inventory equals the exchange's fills"
+    return {"fills": fills, "ledger": ledger, "book": book, "broker": b, "sub": slice_tape(tape, t0, t1)}
+
+
+def et_summary(res):
+    s = settle(res["sub"], res["fills"]) if len(res["fills"]) else {"net": 0.0, "gross": 0.0, "eod_inventory": 0}
+    led, f = res["ledger"], res["fills"]
+    inv = np.cumsum(f["sign"] * f["size"]).abs()
+    return {"net": s["net"], "gross": s["gross"], "fills": len(f), "eod_inv": s["eod_inventory"],
+            "orders": int((led["kind"] == NEW_IN).sum()), "rejects": int((led["kind"] == REJECT).sum()),
+            "too_late": int((led["kind"] == CXL_NOTLIVE).sum()),
+            "cross_fills": int((f["reason"] == BY_CROSS).sum()), "through_fills": int((f["reason"] == BY_THROUGH).sum()),
+            "queue_fills": int((f["reason"] == BY_QUEUE).sum()), "max_abs_inv": int(inv.max()) if len(f) else 0,
+            "decisions": res["broker"].decisions, "max_older": res["book"].get("om", {}).get("max_older", 0)}
