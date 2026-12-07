@@ -27,7 +27,10 @@
 
 namespace hp {
 
-using FeatureRow = std::span<const double, kNumFeatures>;
+// N is the number of features: 18 for the CS3 tape, MboFeatures::kNumAll for MBO (plan v10).
+template <int N>
+using FeatureRowN = std::span<const double, N>;
+using FeatureRow = FeatureRowN<kNumFeatures>;
 
 template <class M>
 concept Model = requires(const M& m, FeatureRow x) {
@@ -44,27 +47,31 @@ inline std::int8_t shift_of(double raw, double cutoff) noexcept {
   return std::abs(raw) > cutoff ? (raw > 0 ? 1 : -1) : 0;
 }
 
-// ------------------------------------------------------------------ logistic regression
-class LinearModel {
+// ------------------------------------------------------------------ linear (logistic or ridge)
+template <int N>
+class LinearModelT {
  public:
-  explicit LinearModel(const ModelFile& f) : b_(f.b), cutoff_(f.cutoff_raw) {
+  explicit LinearModelT(const ModelFile& f) : b_(f.b), cutoff_(f.cutoff_raw) {
     if (f.kind != 0) throw FormatError("not a linear model file");
-    for (int j = 0; j < kNumFeatures; ++j) w_[j] = f.w[j];
+    if (f.w.size() != N) throw FormatError("linear model has the wrong feature count");
+    for (int j = 0; j < N; ++j) w_[j] = f.w[j];
   }
-  double raw(FeatureRow x) const noexcept {
+  double raw(FeatureRowN<N> x) const noexcept {
     double s = 0.0;
-    for (int j = 0; j < kNumFeatures; ++j) s += w_[j] * x[j];
+    for (int j = 0; j < N; ++j) s += w_[j] * x[j];
     return s + b_;
   }
   double cutoff_raw() const noexcept { return cutoff_; }
 
  private:
-  double w_[kNumFeatures];
+  double w_[N];
   double b_, cutoff_;
 };
+using LinearModel = LinearModelT<kNumFeatures>;
 
 // ------------------------------------------------------------------ S0 to S2: pointer trees
-class PointerTrees {
+template <int N>
+class PointerTreesT {
  public:
   struct PNode {
     std::int32_t feature;                 // -1 for a leaf
@@ -72,13 +79,13 @@ class PointerTrees {
     std::unique_ptr<PNode> left, right;
   };
 
-  explicit PointerTrees(const ModelFile& f) : cutoff_(f.cutoff_raw) {
+  explicit PointerTreesT(const ModelFile& f) : cutoff_(f.cutoff_raw) {
     if (f.kind != 1) throw FormatError("not a tree model file");
     roots_.reserve(f.offsets.size() - 1);
     for (std::size_t k = 0; k + 1 < f.offsets.size(); ++k) roots_.push_back(build(f.nodes, f.offsets[k]));
   }
 
-  double raw(FeatureRow x) const noexcept {
+  double raw(FeatureRowN<N> x) const noexcept {
     double raw = 0.0;
     for (const auto& root : roots_) {
       const PNode* n = root.get();
@@ -127,6 +134,7 @@ class PointerTrees {
   std::vector<std::unique_ptr<PNode>> roots_;
   double cutoff_;
 };
+using PointerTrees = PointerTreesT<kNumFeatures>;
 
 // ------------------------------------------------------------------ S3: flat trees
 // Memory for the flat node array. With huge = true on Linux, the block is 2 MB aligned and marked
@@ -152,7 +160,8 @@ struct ModelMemory {
   ~ModelMemory() { std::free(p); }
 };
 
-class FlatTrees {
+template <int N>
+class FlatTreesT {
  public:
   struct FlatNode {
     std::int32_t feature;                 // -1 for a leaf
@@ -161,7 +170,7 @@ class FlatTrees {
   };
   static_assert(sizeof(FlatNode) == 16);
 
-  explicit FlatTrees(const ModelFile& f, bool hugepages = false)
+  explicit FlatTreesT(const ModelFile& f, bool hugepages = false)
       : mem_(sizeof(FlatNode) * f.nodes.size(), hugepages), cutoff_(f.cutoff_raw) {
     if (f.kind != 1) throw FormatError("not a tree model file");
     nodes_ = static_cast<FlatNode*>(mem_.p);
@@ -175,7 +184,7 @@ class FlatTrees {
     roots_.assign(f.offsets.begin(), f.offsets.end() - 1);
   }
 
-  double raw(FeatureRow x) const noexcept {
+  double raw(FeatureRowN<N> x) const noexcept {
     double raw = 0.0;
     const FlatNode* nodes = nodes_;
     for (std::uint32_t root : roots_) {
@@ -197,6 +206,7 @@ class FlatTrees {
   std::vector<std::uint32_t> roots_;
   double cutoff_;
 };
+using FlatTrees = FlatTreesT<kNumFeatures>;
 
 static_assert(Model<LinearModel> && Model<PointerTrees> && Model<FlatTrees> && !Model<NoModel>);
 

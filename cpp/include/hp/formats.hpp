@@ -209,11 +209,12 @@ struct ModelFile {
   std::vector<NodeRec> nodes;
 };
 
-inline ModelFile load_model(const std::string& path) {
+// n_features: 18 for the CS3 tape models, MboFeatures::kNumAll for the MBO models.
+inline ModelFile load_model(const std::string& path, std::uint32_t n_features = kNumFeatures) {
   MappedFile f(path);
   auto h = read_header<ModelHeader>(f, path);
   check_magic(h.magic, "HPMD", h.version, path);
-  if (h.n_features != kNumFeatures) throw FormatError(path + ": wrong feature count");
+  if (h.n_features != n_features) throw FormatError(path + ": wrong feature count");
   ModelFile m;
   m.kind = h.kind;
   m.n_features = h.n_features;
