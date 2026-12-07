@@ -6,6 +6,8 @@
 //   groups_t.i64, groups_m.i64  every exchange event in market hours: its time (ns since the epoch) and
 //                               bid + ask after it (1e-9 dollars, 0 without a two-sided book). Python
 //                               builds every target from these.
+//   groups_b.i64, groups_a.i64  best bid and best ask after each event (1e-9 dollars), for the queue race
+//   groups_bc.i32, groups_ac.i32  number of orders resting at the best bid and best ask after each event
 //   rows_g.u64                  for each exported row, the index of its event in groups_*
 //   rows_x.f32                  the 52 features per row (float32, row-major)
 //   rows_h.f32                  the event history per row (16 x 7, float32)
@@ -58,7 +60,8 @@ int main(int argc, char** argv) {
   const std::int64_t open_ns = midnight + hp::kOpenUs * 1000, close_ns = midnight + hp::kCloseUs * 1000;
 
   auto f = std::make_unique<hp::MboFeatures>(hp::centre_price(mbo.rec), midnight);
-  std::vector<std::int64_t> gt, gm;
+  std::vector<std::int64_t> gt, gm, gb, ga;
+  std::vector<std::int32_t> gbc, gac;
   std::vector<std::uint64_t> rg;
   std::vector<float> rx, rh;
   const std::uint32_t instrument = mbo.rec.front().instrument_id;
@@ -75,6 +78,13 @@ int main(int argc, char** argv) {
     const std::uint64_t g = gt.size();
     gt.push_back(t);
     gm.push_back(f->mid2());
+    gb.push_back(f->book().best_bid_px());
+    ga.push_back(f->book().best_ask_px());
+    std::int32_t bc = 0, ac = 0;
+    f->book().bids(1, [&](int, std::int64_t, const hp::Book::Level& L) { bc = L.count; });
+    f->book().asks(1, [&](int, std::int64_t, const hp::Book::Level& L) { ac = L.count; });
+    gbc.push_back(bc);
+    gac.push_back(ac);
     if (f->mid2() == 0 || splitmix(seed ^ splitmix(g)) % stride != 0) continue;
     if (!f->row()) continue;
     rg.push_back(g);
@@ -85,6 +95,10 @@ int main(int argc, char** argv) {
 
   write_vec(out + "/groups_t.i64", gt);
   write_vec(out + "/groups_m.i64", gm);
+  write_vec(out + "/groups_b.i64", gb);
+  write_vec(out + "/groups_a.i64", ga);
+  write_vec(out + "/groups_bc.i32", gbc);
+  write_vec(out + "/groups_ac.i32", gac);
   write_vec(out + "/rows_g.u64", rg);
   write_vec(out + "/rows_x.f32", rx);
   write_vec(out + "/rows_h.f32", rh);

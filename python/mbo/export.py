@@ -33,7 +33,8 @@ def main():
         man = out / "manifest.json"
         if man.exists():
             m = json.loads(man.read_text())
-            if m["source_hash"] == header_hash(src) and m["stride"] == STRIDE and m["seed"] == SEED:
+            if (m["source_hash"] == header_hash(src) and m["stride"] == STRIDE and m["seed"] == SEED
+                    and (out / "groups_ac.i32").exists()):
                 print(f"up to date  {day}  {m['n_rows']:,} rows")
                 continue
         out.mkdir(parents=True, exist_ok=True)
