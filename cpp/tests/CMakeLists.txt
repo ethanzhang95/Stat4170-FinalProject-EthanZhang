@@ -5,7 +5,8 @@ add_executable(unit_tests
   test_formats.cpp
   test_features.cpp
   test_model.cpp
-  test_hotpath.cpp)
+  test_hotpath.cpp
+  test_mbo.cpp)
 target_link_libraries(unit_tests PRIVATE hp_core hp_third_party Catch2::Catch2WithMain)
 target_compile_definitions(unit_tests PRIVATE HOTPATH_DATA_DIR="${HOTPATH_DATA_DIR}")
 
