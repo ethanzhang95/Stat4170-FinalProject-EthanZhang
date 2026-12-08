@@ -13,6 +13,7 @@
 // Then the queue (hp/queue.hpp) gives the predictions that would actually have run and when they finished.
 //
 // Writes <out_dir>/<model>_<horizon>.{pred.f32, f.f32, p.f32, src.u32, done.i64, json}
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <functional>
@@ -47,7 +48,8 @@ double pct(std::vector<float> v, double q) {
 }
 
 template <class Predict>
-int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string& stem, const std::string& label) {
+int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string& stem, const std::string& label,
+        bool needs_hist) {
   constexpr std::int64_t kDayNs = 86'400'000'000'000, kEdtNs = 4 * 3'600'000'000'000;
   const std::int64_t mid_ts = static_cast<std::int64_t>(mbo.rec[mbo.rec.size() / 2].ts_event);
   const std::int64_t midnight = (mid_ts - kEdtNs) / kDayNs * kDayNs + kEdtNs;
@@ -66,28 +68,45 @@ int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string
     return static_cast<float>(std::max(0.0, static_cast<double>(b - a) * cal.ns_per_tick - cal.overhead_ns));
   };
 
-  std::uint64_t g0 = hp::ticks();
+  std::vector<float> r_ns, m_ns;     // p split into building the row and running the model (attempted predictions only)
+  r_ns.reserve(mbo.rec.size());
+  m_ns.reserve(mbo.rec.size());
+  std::uint64_t nan_rows = 0;
+
+  std::uint64_t g0 = hp::ticks_start();
   for (const auto& r : mbo.rec) {
     if (!feat->apply(r)) continue;
-    const std::uint64_t g1 = hp::ticks();
+    const std::uint64_t g1 = hp::ticks_end();
     const std::int64_t t = feat->t_ns();
     if (t >= open_ns && t < close_ns) {
       gt.push_back(t);
       f_ns.push_back(ns(g0, g1));
       float pv = 0.0f, pt = 0.0f;
       if (feat->mid2() != 0) {
-        const std::uint64_t q0 = hp::ticks();
-        if (feat->row()) {
+        const std::uint64_t q0 = hp::ticks_start();
+        const bool ok = feat->row(needs_hist);
+        const std::uint64_t q1 = hp::ticks_end();
+        if (ok) {
           const auto x = feat->x();
           for (int i = 0; i < hp::kMboIn; ++i) xd[i] = static_cast<double>(static_cast<float>(x[i]));
           pv = static_cast<float>(predict(XRow(xd), HRow(feat->hist())));
         }
-        pt = ns(q0, hp::ticks());
+        const std::uint64_t q2 = hp::ticks_end();
+        const float rt = ns(q0, q1), mt = ns(q1, q2);
+        pt = rt + mt;
+        r_ns.push_back(rt);
+        m_ns.push_back(mt);
+        if (ok) for (double v : xd) nan_rows += std::isnan(v) ? 1 : 0;   // after timing, outside the region
       }
       pred.push_back(pv);
       p_ns.push_back(pt);
     }
-    g0 = hp::ticks();
+    g0 = hp::ticks_start();
+  }
+  if (nan_rows) {
+    std::fprintf(stderr, "%s: %llu NaN feature values (the trees would send them right, LightGBM left)\n",
+                 label.c_str(), static_cast<unsigned long long>(nan_rows));
+    return 3;
   }
 
   const hp::QueueResult q = hp::simulate_queue(gt, f_ns, p_ns);
@@ -96,8 +115,8 @@ int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string
   write_vec(stem + ".p.f32", p_ns);
   write_vec(stem + ".src.u32", q.src);
   write_vec(stem + ".done.i64", q.done);
-  std::vector<float> pv;
-  for (float v : p_ns) if (v > 0) pv.push_back(v);
+  std::vector<float> pv(r_ns.size());   // total p of every attempted prediction, zeros kept
+  for (std::size_t i = 0; i < pv.size(); ++i) pv[i] = r_ns[i] + m_ns[i];
   nlohmann::json j;
   j["model"] = label;
   j["events"] = gt.size();
@@ -107,6 +126,8 @@ int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string
   j["timer_overhead_ns"] = cal.overhead_ns;
   j["f_ns"] = {{"p50", pct(f_ns, 0.5)}, {"p99", pct(f_ns, 0.99)}, {"p999", pct(f_ns, 0.999)}};
   j["p_ns"] = {{"p50", pct(pv, 0.5)}, {"p99", pct(pv, 0.99)}, {"p999", pct(pv, 0.999)}};
+  j["row_ns"] = {{"p50", pct(r_ns, 0.5)}, {"p99", pct(r_ns, 0.99)}, {"p999", pct(r_ns, 0.999)}};
+  j["model_ns"] = {{"p50", pct(m_ns, 0.5)}, {"p99", pct(m_ns, 0.99)}, {"p999", pct(m_ns, 0.999)}};
 #if defined(__x86_64__)
   j["arch"] = "x86_64";
 #else
@@ -134,27 +155,27 @@ int main(int argc, char** argv) {
     std::ifstream in(dir + "/models.json");
     const auto m = nlohmann::json::parse(in);
     const hp::OneFeature w(m["weighted_mid_feature"].get<int>(), m["horizons"][h]["weighted_mid_beta"].get<double>());
-    return run(mbo, [&](XRow x, HRow) { return w.raw(x); }, stem, label);
+    return run(mbo, [&](XRow x, HRow) { return w.raw(x); }, stem, label, false);
   }
   if (model == "linear") {
     const hp::LinearModelT<hp::kMboIn> m(hp::load_model(file("linear"), hp::kMboIn));
-    return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label);
+    return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false);
   }
   for (const char* kind : {"trees_small", "trees_big"}) {
     if (model == kind) {
       const hp::FlatTreesT<hp::kMboIn> m(hp::load_model(file(kind), hp::kMboIn));
-      return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label);
+      return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false);
     }
     if (model == std::string(kind) + "_ptr") {
       const hp::PointerTreesT<hp::kMboIn> m(hp::load_model(file(kind), hp::kMboIn));
-      return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label);
+      return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false);
     }
   }
   if (model == "mlp" || model == "mlp_f32") {
     const int width = hp::mlp_width(file("mlp"));          // 32 or 64, chosen on validation
     auto go = [&]<class T, int W>() {
       auto m = std::make_unique<hp::Mlp<T, W>>(file("mlp"));
-      return run(mbo, [&](XRow x, HRow hh) { return m->raw(x, hh); }, stem, label);
+      return run(mbo, [&](XRow x, HRow hh) { return m->raw(x, hh); }, stem, label, true);
     };
     const bool f32 = model == "mlp_f32";
     if (width == 32) return f32 ? go.template operator()<float, 32>() : go.template operator()<double, 32>();

@@ -73,7 +73,8 @@ class MboFeatures {
   }
 
   // The feature row after the last completed group. Returns false without a two-sided book.
-  bool row() noexcept {
+  // with_hist = false skips the 16 x 7 event history, which only the MLP reads.
+  bool row(bool with_hist = true) noexcept {
     const std::int64_t b = book_.best_bid_px(), a = book_.best_ask_px();
     if (b == kUndefPrice || a == kUndefPrice || a <= b || !fs_->has_mid()) return false;
     const auto cs3 = fs_->x();
@@ -110,6 +111,8 @@ class MboFeatures {
         for (int k = 0; k < 3; ++k) x_[kTouch0 + w * 6 + s * 3 + k] = static_cast<double>(touch_sum_[w][s][k]);
     x_[kUsSincePrevGroup] = static_cast<double>(t_ns_ - prev_t_ns_) / 1000.0;
     x_[kUsSinceMidChange] = static_cast<double>(t_ns_ - mid_change_ns_) / 1000.0;
+
+    if (!with_hist) return true;
 
     // event history, newest first
     const std::int64_t mid2 = b + a;
@@ -157,6 +160,8 @@ class MboFeatures {
     if (r.side == 'B') { sign = 1; book_side = kind == 2 ? 1 : 0; }        // a buy aggressor takes the ask
     else if (r.side == 'A') { sign = -1; book_side = kind == 2 ? 0 : 1; }
     else return;
+    // A record without a price would overflow ticks_from_mid. None occur in the 15 days (checked Dec 8).
+    if (r.price == kUndefPrice) [[unlikely]] return;
     const std::int64_t t = static_cast<std::int64_t>(r.ts_event);
     hist_ring_.push({t, r.price, r.size, sign, kind});
     if (hist_ring_.size() > kHist) hist_ring_.evict_to(hist_ring_.tail() - kHist);
