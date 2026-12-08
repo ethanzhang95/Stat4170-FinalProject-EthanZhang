@@ -109,3 +109,33 @@ TEST_CASE("many orders with colliding hash slots survive deletes", "[mbo]") {
   CHECK(f.b->unknown_cancels() == 0);
   CHECK(f.b->best_bid_px() == hp::kUndefPrice);
 }
+
+// Plan v10, Section 4.7 check 2: a sweep printed as several records is one exchange event. A forecast
+// can only be made after a whole event, so it never sees part of the sweep.
+#include "hp/mbo_features.hpp"
+
+TEST_CASE("a multi-record sweep is applied all at once", "[mbo][leak]") {
+  auto f = std::make_unique<hp::MboFeatures>(kCentre, 0);
+  auto r = [](char a, char s, std::uint64_t id, int ticks, std::uint32_t size, std::uint64_t t, bool last) {
+    hp::MboRec x = rec(a, s, id, px(ticks), size);
+    x.ts_event = t;
+    x.flags = last ? hp::kFLast : 0;
+    return x;
+  };
+  // event 1: a two-sided book, two records
+  CHECK_FALSE(f->apply(r('A', 'B', 1, -1, 100, 1000, false)));
+  CHECK(f->apply(r('A', 'A', 2, 1, 100, 1000, true)));
+  REQUIRE(f->row());
+  CHECK(f->x()[hp::MboFeatures::kBidSize0] == 100);
+  const std::int64_t mid_before = f->mid2();
+  // event 2: a sell order sweeps the bid: trade, fill, then the cancel that empties the level
+  CHECK_FALSE(f->apply(r('T', 'A', 0, -1, 100, 2000, false)));
+  CHECK(f->mid2() == mid_before);            // nothing visible yet
+  CHECK(f->t_ns() == 1000);
+  CHECK_FALSE(f->apply(r('F', 'B', 1, -1, 100, 2000, false)));
+  CHECK(f->mid2() == mid_before);
+  CHECK(f->apply(r('C', 'B', 1, -1, 100, 2000, true)));
+  CHECK(f->t_ns() == 2000);
+  CHECK(f->mid2() == 0);                     // the bid side is gone: no two-sided book, no forecast
+  CHECK_FALSE(f->row());
+}

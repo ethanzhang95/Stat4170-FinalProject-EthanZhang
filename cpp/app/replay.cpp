@@ -150,13 +150,17 @@ int main(int argc, char** argv) {
       return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label);
     }
   }
-  if (model == "mlp") {
-    auto m = std::make_unique<hp::Mlp<double, 64>>(file("mlp"));
-    return run(mbo, [&](XRow x, HRow hh) { return m->raw(x, hh); }, stem, label);
-  }
-  if (model == "mlp_f32") {
-    auto m = std::make_unique<hp::Mlp<float, 64>>(file("mlp"));
-    return run(mbo, [&](XRow x, HRow hh) { return m->raw(x, hh); }, stem, label);
+  if (model == "mlp" || model == "mlp_f32") {
+    const int width = hp::mlp_width(file("mlp"));          // 32 or 64, chosen on validation
+    auto go = [&]<class T, int W>() {
+      auto m = std::make_unique<hp::Mlp<T, W>>(file("mlp"));
+      return run(mbo, [&](XRow x, HRow hh) { return m->raw(x, hh); }, stem, label);
+    };
+    const bool f32 = model == "mlp_f32";
+    if (width == 32) return f32 ? go.template operator()<float, 32>() : go.template operator()<double, 32>();
+    if (width == 64) return f32 ? go.template operator()<float, 64>() : go.template operator()<double, 64>();
+    std::fprintf(stderr, "unsupported MLP width %d\n", width);
+    return 2;
   }
   std::fprintf(stderr, "unknown model %s\n", model.c_str());
   return 2;

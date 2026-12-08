@@ -33,6 +33,16 @@ class OneFeature {
   double beta_;
 };
 
+// The hidden width stored in an "HPMP" file, so the caller can pick the matching Mlp<T, W>.
+inline int mlp_width(const std::string& path) {
+  MappedFile f(path);
+  struct H { char magic[4]; std::uint32_t version, n_in, width; } h{};
+  if (f.size() < sizeof(H)) throw FormatError(path + ": too short");
+  std::memcpy(&h, f.data(), sizeof(H));
+  check_magic(h.magic, "HPMP", h.version, path);
+  return static_cast<int>(h.width);
+}
+
 // File "HPMP": header <4sIII> (magic, version, n_in, width), then float64 arrays:
 // mu[n_in], sd[n_in], W1[width][n_in], b1[width], W2[width][width], b2[width], W3[width], b3.
 template <class T, int W>
