@@ -2,7 +2,10 @@
 // step, then simulate waiting in bursts (plan v10, Sections 4.3 and 5.1).
 //
 //   hp_replay <mbo.bin> <models_dir> <model> <horizon> <out_dir>
-//     model: wmid | linear | trees_small | trees_small_ptr | trees_big | trees_big_ptr | mlp | mlp_f32
+//     model: wmid | linear | trees_small | trees_small_ptr | trees_small_fast | trees_big | trees_big_ptr |
+//            trees_big_fast | mlp | mlp_f32 | mlp_fast
+//     group: trees walked at once by the *_fast trees (4, 8, 16 or 32)
+//     --cold: evict L1/L2 before every 1000th prediction and write only <model>_<h>.cold.json (worst case)
 //
 // One pass per model, so caches hold only what a single deployed model would use. For every exchange
 // event in market hours it records:
@@ -30,6 +33,7 @@
 #include "hp/timer.hpp"
 
 namespace {
+constexpr int kDefaultGroup = 16;   // trees walked at once by the fast trees; swept on AWS
 using XRow = std::span<const double, hp::kMboIn>;
 using HRow = std::span<const float, hp::kMlpIn - hp::kMboIn>;
 
@@ -49,7 +53,7 @@ double pct(std::vector<float> v, double q) {
 
 template <class Predict>
 int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string& stem, const std::string& label,
-        bool needs_hist) {
+        bool needs_hist, bool cold) {
   constexpr std::int64_t kDayNs = 86'400'000'000'000, kEdtNs = 4 * 3'600'000'000'000;
   const std::int64_t mid_ts = static_cast<std::int64_t>(mbo.rec[mbo.rec.size() / 2].ts_event);
   const std::int64_t midnight = (mid_ts - kEdtNs) / kDayNs * kDayNs + kEdtNs;
@@ -72,6 +76,12 @@ int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string
   r_ns.reserve(mbo.rec.size());
   m_ns.reserve(mbo.rec.size());
   std::uint64_t nan_rows = 0;
+  // cold mode: before every kColdEvery-th prediction, write a buffer 4x the c7i L2 so the model has to
+  // come back from L3. Only those predictions are kept, in <stem>.cold.json.
+  constexpr std::size_t kColdEvery = 1000, kColdBytes = std::size_t{8} << 20;
+  std::vector<std::uint64_t> evict(cold ? kColdBytes / 8 : 0);
+  std::vector<float> cold_ns;
+  std::uint64_t attempts = 0;
 
   std::uint64_t g0 = hp::ticks_start();
   for (const auto& r : mbo.rec) {
@@ -83,6 +93,8 @@ int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string
       f_ns.push_back(ns(g0, g1));
       float pv = 0.0f, pt = 0.0f;
       if (feat->mid2() != 0) {
+        const bool flush = cold && attempts++ % kColdEvery == 0;
+        if (flush) for (std::size_t i = 0; i < evict.size(); i += 8) evict[i] += 1;   // one write per 64-byte line
         const std::uint64_t q0 = hp::ticks_start();
         const bool ok = feat->row(needs_hist);
         const std::uint64_t q1 = hp::ticks_end();
@@ -96,6 +108,7 @@ int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string
         pt = rt + mt;
         r_ns.push_back(rt);
         m_ns.push_back(mt);
+        if (flush) cold_ns.push_back(pt);
         if (ok) for (double v : xd) nan_rows += std::isnan(v) ? 1 : 0;   // after timing, outside the region
       }
       pred.push_back(pv);
@@ -107,6 +120,19 @@ int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string
     std::fprintf(stderr, "%s: %llu NaN feature values (the trees would send them right, LightGBM left)\n",
                  label.c_str(), static_cast<unsigned long long>(nan_rows));
     return 3;
+  }
+
+  if (cold) {
+    nlohmann::json j;
+    j["model"] = label;
+    j["cold_samples"] = cold_ns.size();
+    j["every"] = kColdEvery;
+    j["evict_bytes"] = kColdBytes;
+    j["cold_p_ns"] = {{"p50", pct(cold_ns, 0.5)}, {"p99", pct(cold_ns, 0.99)}, {"max", pct(cold_ns, 1.0)}};
+    std::ofstream(stem + ".cold.json") << j.dump(2) << "\n";
+    std::printf("%s cold: %zu samples, p50 %.0f ns, p99 %.0f ns\n", label.c_str(), cold_ns.size(), pct(cold_ns, 0.5),
+                pct(cold_ns, 0.99));
+    return 0;   // the warm outputs of this run are disturbed, so none are written
   }
 
   const hp::QueueResult q = hp::simulate_queue(gt, f_ns, p_ns);
@@ -141,8 +167,16 @@ int run(const hp::RecFile<hp::MboRec>& mbo, Predict&& predict, const std::string
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 6) {
-    std::fprintf(stderr, "usage: %s <mbo.bin> <models_dir> <model> <horizon> <out_dir>\n", argv[0]);
+  bool cold = false;
+  std::vector<char*> args;
+  for (int i = 0; i < argc; ++i) {
+    if (std::string(argv[i]) == "--cold") cold = true;
+    else args.push_back(argv[i]);
+  }
+  argc = static_cast<int>(args.size());
+  argv = args.data();
+  if (argc != 6 && argc != 7) {
+    std::fprintf(stderr, "usage: %s <mbo.bin> <models_dir> <model> <horizon> <out_dir> [group] [--cold]\n", argv[0]);
     return 2;
   }
   const auto mbo = hp::load_recs<hp::MboRec>(argv[1], "MBO1");
@@ -150,32 +184,58 @@ int main(int argc, char** argv) {
   const std::string stem = std::string(argv[5]) + "/" + model + "_" + h;
   const std::string label = model + " " + h;
   auto file = [&](const std::string& kind) { return dir + "/" + kind + "_" + h + ".bin"; };
+  const int group = argc == 7 ? std::stoi(argv[6]) : kDefaultGroup;   // trees walked at once (fast trees)
 
   if (model == "wmid") {
     std::ifstream in(dir + "/models.json");
     const auto m = nlohmann::json::parse(in);
     const hp::OneFeature w(m["weighted_mid_feature"].get<int>(), m["horizons"][h]["weighted_mid_beta"].get<double>());
-    return run(mbo, [&](XRow x, HRow) { return w.raw(x); }, stem, label, false);
+    return run(mbo, [&](XRow x, HRow) { return w.raw(x); }, stem, label, false, cold);
   }
   if (model == "linear") {
     const hp::LinearModelT<hp::kMboIn> m(hp::load_model(file("linear"), hp::kMboIn));
-    return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false);
+    return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false, cold);
   }
   for (const char* kind : {"trees_small", "trees_big"}) {
     if (model == kind) {
       const hp::FlatTreesT<hp::kMboIn> m(hp::load_model(file(kind), hp::kMboIn));
-      return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false);
+      return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false, cold);
+    }
+    if (model == std::string(kind) + "_fast") {
+      const auto f = hp::load_model(file(kind), hp::kMboIn);
+      auto go = [&]<int G>() {
+        const hp::FastTreesT<hp::kMboIn, G> m(f, /*hugepages=*/true);
+        return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false, cold);
+      };
+      switch (group) {
+        case 4: return go.template operator()<4>();
+        case 8: return go.template operator()<8>();
+        case 16: return go.template operator()<16>();
+        case 32: return go.template operator()<32>();
+        default: std::fprintf(stderr, "group must be 4, 8, 16 or 32\n"); return 2;
+      }
     }
     if (model == std::string(kind) + "_ptr") {
       const hp::PointerTreesT<hp::kMboIn> m(hp::load_model(file(kind), hp::kMboIn));
-      return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false);
+      return run(mbo, [&](XRow x, HRow) { return m.raw(x); }, stem, label, false, cold);
     }
+  }
+  if (model == "mlp_fast") {
+    const int width = hp::mlp_width(file("mlp"));
+    auto go = [&]<int W>() {
+      auto m = std::make_unique<hp::MlpFast<W>>(file("mlp"));
+      return run(mbo, [&](XRow x, HRow hh) { return m->raw(x, hh); }, stem, label, true, cold);
+    };
+    if (width == 32) return go.template operator()<32>();
+    if (width == 64) return go.template operator()<64>();
+    std::fprintf(stderr, "unsupported MLP width %d\n", width);
+    return 2;
   }
   if (model == "mlp" || model == "mlp_f32") {
     const int width = hp::mlp_width(file("mlp"));          // 32 or 64, chosen on validation
     auto go = [&]<class T, int W>() {
       auto m = std::make_unique<hp::Mlp<T, W>>(file("mlp"));
-      return run(mbo, [&](XRow x, HRow hh) { return m->raw(x, hh); }, stem, label, true);
+      return run(mbo, [&](XRow x, HRow hh) { return m->raw(x, hh); }, stem, label, true, cold);
     };
     const bool f32 = model == "mlp_f32";
     if (width == 32) return f32 ? go.template operator()<float, 32>() : go.template operator()<double, 32>();

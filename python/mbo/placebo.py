@@ -29,7 +29,7 @@ def main(replay_dir, day):
         line = f"{day} {h:>6}"
         for f in sorted(Path(replay_dir).glob(f"*_{h}.pred.f32")):
             model = f.name.removesuffix(f"_{h}.pred.f32")
-            if model.endswith("_ptr") or model.endswith("_f32"):
+            if model.endswith(("_ptr", "_f32", "_fast")):
                 continue
             p = np.fromfile(f, np.float32).astype(np.float64)[s]
             real = 1 - np.sum((move - p) ** 2) / np.sum(move ** 2)

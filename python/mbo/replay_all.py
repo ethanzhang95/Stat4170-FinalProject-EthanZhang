@@ -14,7 +14,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from dataset import HORIZONS_NS  # noqa: E402
 
-MODELS = ["wmid", "linear", "trees_small", "trees_small_ptr", "trees_big", "trees_big_ptr", "mlp", "mlp_f32"]
+MODELS = ["wmid", "linear", "trees_small", "trees_small_ptr", "trees_small_fast", "trees_big", "trees_big_ptr",
+          "trees_big_fast", "mlp", "mlp_f32", "mlp_fast"]
 EXE = Path(f"cpp/build/{platform.system()}-{platform.machine()}/app/hp_replay")
 
 

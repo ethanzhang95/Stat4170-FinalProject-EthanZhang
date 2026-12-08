@@ -24,8 +24,8 @@ from score import bootstrap_diff  # noqa: E402
 
 D_REF = 10_000
 D_NS = [1_000, 5_000, 10_000, 20_000, 50_000, 100_000]
-FAMILIES = {"wmid": ["wmid"], "linear": ["linear"], "trees_small": ["trees_small", "trees_small_ptr"],
-            "trees_big": ["trees_big", "trees_big_ptr"], "mlp": ["mlp", "mlp_f32"]}
+FAMILIES = {"wmid": ["wmid"], "linear": ["linear"], "trees_small": ["trees_small", "trees_small_ptr", "trees_small_fast"],
+            "trees_big": ["trees_big", "trees_big_ptr", "trees_big_fast"], "mlp": ["mlp", "mlp_f32", "mlp_fast"]}
 PAIRS = Path("data/models/valid/pairs.json")
 N_BOOT = 4000
 

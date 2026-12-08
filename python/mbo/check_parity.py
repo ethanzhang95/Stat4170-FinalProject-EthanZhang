@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from dataset import Day  # noqa: E402
 
 TOL = {"wmid": 1e-6, "linear": 1e-6, "trees_small": 1e-6, "trees_big": 1e-6, "trees_small_ptr": 1e-6,
-       "trees_big_ptr": 1e-6, "mlp": 1e-4, "mlp_f32": 1e-3}
+       "trees_big_ptr": 1e-6, "mlp": 1e-4, "mlp_f32": 1e-3,
+       "trees_small_fast": 1e-6, "trees_big_fast": 1e-6, "mlp_fast": 1e-3}   # fast = bit-exact with flat trees / mlp_f32
 
 
 def mlp_numpy(npz, X, H):
@@ -39,7 +40,7 @@ def main(day, stage, replay_dir):
     for f in sorted(Path(replay_dir).glob("*.pred.f32")):
         model, h = f.name.removesuffix(".pred.f32").rsplit("_", 1)
         cpp = np.fromfile(f, np.float32).astype(np.float64)[D.rg]
-        base = model.removesuffix("_ptr")
+        base = model.removesuffix("_ptr").removesuffix("_fast")
         if base == "wmid":
             py = res[h]["weighted_mid"]["beta"] * X[:, names.index("wmid_dev")]
         elif base == "linear":
