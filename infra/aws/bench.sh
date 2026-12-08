@@ -49,6 +49,8 @@ run() {
   taskset -c "$CORE" "$EXE" "data/mbo_bin/mbo/xnas-itch-spy-mbo-$day.bin" "$@"
 }
 group_of() { case $1 in trees_big*) echo "$G_BIG" ;; *) echo "$G_SMALL" ;; esac; }
+# timing-only runs keep just the .json (each replay writes ~145 MB of arrays)
+prune() { find "$1" -type f ! -name '*.json' -delete; }
 job_list() { for m in $MODELS; do for h in $HORIZONS; do echo "$m $h"; done; done | awk 'BEGIN{srand(4170)} {print rand() "\t" $0}' | sort -n | cut -f2; }
 
 if [ "$PHASE" = valid ]; then
@@ -61,14 +63,18 @@ if [ "$PHASE" = valid ]; then
   mkdir -p data/bridge
   cmake -S cpp -B cpp/build-test -DCMAKE_BUILD_TYPE=Release -DHOTPATH_NATIVE=ON > /dev/null
   cmake --build cpp/build-test --target unit_tests -j > /dev/null
-  ./cpp/build-test/tests/unit_tests "[fast]" | tee "$RES/unit_tests_fast.txt"
+  ./cpp/build-test/tests/unit_tests "[fast]" > "$RES/unit_tests_fast.txt" || { cat "$RES/unit_tests_fast.txt"; echo "bit-exact tests FAILED, stopping"; exit 1; }
+  tail -3 "$RES/unit_tests_fast.txt"
 
-  run 20260810 "$DIR" linear 1ms /tmp > /dev/null   # warm-up, discarded
+  mkdir -p /tmp/warm
+  run 20260810 "$DIR" linear 1ms /tmp/warm > /dev/null   # warm-up, discarded
+  prune /tmp/warm
 
   # group size sweep for the fast trees, Aug 10 at 1 ms; keep the G with the lowest p50 + p99
   for g in 4 8 16 32; do
     mkdir -p "data/replay/aws_gsweep/g$g"
     for m in trees_small_fast trees_big_fast; do run 20260810 "$DIR" "$m" 1ms "data/replay/aws_gsweep/g$g" "$g"; done
+    prune "data/replay/aws_gsweep/g$g"
   done
   best() {
     python3 -c "import json,sys; r={g: json.load(open(f'data/replay/aws_gsweep/g{g}/$1_1ms.json'))['p_ns'] for g in (4,8,16,32)}; print(min(r, key=lambda g: r[g]['p50'] + r[g]['p99']))"
@@ -85,12 +91,15 @@ if [ "$PHASE" = valid ]; then
   sleep 8
   echo "trees_big_fast $(grep AnonHugePages "/proc/$PID/smaps_rollup")" >> "$RES/machine_$PHASE.txt"
   wait "$PID"
+  prune /tmp/thp
 else
   DIR=data/models/final/cpp
   DAYS="20260812 20260813 20260814"
   OUT=data/replay/final
   . "$RES/group.env"   # from the valid phase
-  run 20260812 "$DIR" linear 1ms /tmp > /dev/null   # warm-up, discarded
+  mkdir -p /tmp/warm
+  run 20260812 "$DIR" linear 1ms /tmp/warm > /dev/null   # warm-up, discarded
+  prune /tmp/warm
 fi
 
 # ---------------------------------------------------------------- every model and horizon (scored)
@@ -107,7 +116,7 @@ while [ "$rep" -le "$REPS" ]; do
   mkdir -p "$dir"
   order=$AB
   if [ $((rep % 2)) -eq 0 ]; then order=$(echo "$AB" | tr ' ' '\n' | awk '{a[NR]=$0} END{for(i=NR;i>0;i--) print a[i]}'); fi
-  for m in $order; do run "$first" "$DIR" "$m" 1ms "$dir" "$(group_of "$m")"; done
+  for m in $order; do run "$first" "$DIR" "$m" 1ms "$dir" "$(group_of "$m")"; prune "$dir"; done
   rep=$((rep + 1))
 done
 
@@ -117,4 +126,5 @@ if [ "$PHASE" = test ]; then
   for m in $MODELS; do run "$first" "$DIR" "$m" 1ms data/replay/cold "$(group_of "$m")" --cold; done
 fi
 
+df -h . | tail -1
 echo "done ($PHASE). Copy back data/replay and results/bench."
