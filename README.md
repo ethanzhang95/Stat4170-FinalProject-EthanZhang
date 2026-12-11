@@ -23,7 +23,7 @@ to check and reproduce everything else.
 | `report/` | The notebook that rebuilds the report's numbers, its summary files and figures |
 | `frozen/` | The choices locked before the test days were scored: `freeze.json` and `pairs_validation.json` |
 | `infra/docker/` | The Linux environment used below |
-| `infra/aws/` | The timing run on the AWS server (`bench.sh`) |
+| `infra/aws/` | The official timing run on AWS (`bench.sh`), see Level 3 |
 
 The pipeline: C++ reads the orders and computes the features. Python trains the models on those
 features. C++ loads the trained models, makes every forecast and times it. Python scores the forecasts.
@@ -35,21 +35,26 @@ first 18 features are CS3's, ported line by line to C++ (`cpp/include/hp/feature
 
 The order data is licensed from Databento (XNAS.ITCH, SPY, Jul 27 to Aug 14 2026), so it is not in this
 repo. I share it privately as one zip, `EthanZhangStat4170FinalProjectData.zip` (3.5 GB), sent with the
-submission.
+submission. Levels 1 to 3 below need it. Level 0 does not.
 
 1. Download the zip from the private link.
-2. Move it into the root of this repo (the folder with this README).
+2. Put it in the root of this repo (the folder with this README):
+   - On a Mac: move it there in Finder.
+   - On Windows, from the Ubuntu (WSL) terminal described in Setup:
+     `cp /mnt/c/Users/<your Windows user name>/Downloads/EthanZhangStat4170FinalProjectData.zip .`
+   - On AWS, from your own computer (Mac Terminal or Windows PowerShell):
+     `scp -i <key>.pem EthanZhangStat4170FinalProjectData.zip ubuntu@<server ip>:~/Stat4170-FinalProject-EthanZhang/`
 3. Unzip it there:
 
    ```
-   unzip EthanZhangStat4170FinalProjectData.zip
+   python3 -m zipfile -e EthanZhangStat4170FinalProjectData.zip .
    ```
 
 4. Check that these two folders now exist:
 
    ```
    data/databento/   the raw order files, one per trading day (3.8 GB)
-   data/models/      my trained models (116 MB), used by the Level 1 tests
+   data/models/      my trained models (116 MB), used by the Level 1 tests and Level 3
    ```
 
 You can delete the zip afterwards. `data/` is in `.gitignore`, so none of it gets committed.
@@ -57,25 +62,76 @@ You can delete the zip afterwards. `data/` is in `.gitignore`, so none of it get
 With your own Databento account you can download the same files instead with
 `python python/download_data.py --all` (it shows the cost before spending anything, about $13).
 
-Checking the report's numbers (`report/report.ipynb`) needs none of this data.
+## Level 0: check the report's numbers (a few minutes, any computer)
 
-## Setup: Docker
+`report/report.ipynb` rebuilds every number, table and figure in the report from `report/summary/`. It
+needs no data, no Docker and no C++, only Python 3.
 
-Everything runs in one Linux container. I used Docker Desktop on a Mac. It works the same on Linux and
-Windows.
+Mac or Linux terminal:
+
+```
+python3 -m pip install numpy pandas matplotlib jupyter
+python3 -m jupyter notebook report/report.ipynb
+```
+
+Windows PowerShell (install Python from python.org first):
+
+```
+py -m pip install numpy pandas matplotlib jupyter
+py -m jupyter notebook report\report.ipynb
+```
+
+The notebook opens in your browser. Choose Run, then Run All Cells.
+
+## Setup: Docker Desktop (for Levels 1 and 2)
+
+Levels 1 and 2 run in one Linux container, the same on a Mac and on Windows. The full reproduce in
+Level 2 needs **16 GB** of memory and about **150 GB** of free disk. Level 1 needs much less.
+
+**On a Mac**
 
 1. Install Docker Desktop and start it.
-2. In Docker Desktop, open Settings, then Resources. Give it at least **16 GB** of memory and **150 GB**
-   of disk if you plan to do the full reproduce. The checks need much less.
-3. From the repo root, build the image and open a shell in it:
+2. In Docker Desktop, open Settings, then Resources. Set memory to at least 16 GB and the disk limit to
+   at least 150 GB.
+3. Open Terminal for every command below.
 
-```
-docker build -t stat4170-final -f infra/docker/Dockerfile .
-docker run --rm -it -v "$PWD:/work" stat4170-final bash
-```
+**On Windows**
 
-Every command below runs inside that shell, from `/work`. Inside the container, `python` is Python 3.13
-with every package from `requirements.txt`.
+1. Open PowerShell as administrator and run `wsl --install`. Restart when it finishes. This installs
+   Ubuntu inside Windows (WSL).
+2. Install Docker Desktop and start it. In Settings, General, keep "Use the WSL 2 based engine" on. In
+   Settings, Resources, WSL integration, turn on Ubuntu.
+3. Give WSL enough memory. In File Explorer, go to `C:\Users\<your user name>`, create a file named
+   `.wslconfig` with these two lines, then run `wsl --shutdown` in PowerShell:
+
+   ```
+   [wsl2]
+   memory=16GB
+   ```
+
+4. Open the Ubuntu app from the Start menu. Run every command below in that Ubuntu terminal, not in
+   PowerShell, and keep the repo inside Ubuntu (under `~`), not under `/mnt/c`, which is much slower.
+
+**Then, on either**
+
+1. Get the repo and go into it. The repo is private, so `git` asks for your GitHub user name and, as the
+   password, a personal access token (GitHub, Settings, Developer settings, Personal access tokens):
+
+   ```
+   git clone https://github.com/ethanzhang95/Stat4170-FinalProject-EthanZhang.git
+   cd Stat4170-FinalProject-EthanZhang
+   ```
+
+2. Put the data in place as described in The data.
+3. Build the image and open a shell in it:
+
+   ```
+   docker build -t stat4170-final -f infra/docker/Dockerfile .
+   docker run --rm -it -v "$PWD:/work" stat4170-final bash
+   ```
+
+Every command in Levels 1 and 2 runs inside that shell, from `/work`. Inside the container, `python` is
+Python 3.13 with every package from `requirements.txt`. Type `exit` to leave it.
 
 ## Level 1: check the code (about 15 minutes)
 
@@ -90,8 +146,9 @@ they are skipped.
 
 ## Level 2: reproduce the full experiment (about a day)
 
-This redoes everything from the raw orders: book, features, training, replay, scoring. Run the steps in
-order. Each one writes to `data/`.
+This redoes everything from the raw orders: book, features, training, replay, scoring. Run Level 1 first,
+because it builds the C++ programs these steps call. Then run the steps in order. Each one writes to
+`data/`.
 
 ```
 # 1. Data: convert the Databento files, then check my book against Databento's own (Aug 12)
@@ -146,19 +203,68 @@ What should match and what won't:
   and it needs about 8 GB of memory for its inputs. Training is seeded, but the CPU and the GPU round
   differently, so the weights can differ slightly from mine.
 
-## Level 3: the official timing run (optional)
+## Level 3: the official timing run on AWS (optional, a few hours)
 
 My timings come from one dedicated core of an AWS `c7i.2xlarge` (Intel Xeon Platinum 8488C, Ubuntu
 24.04, GCC 13.3). `infra/aws/bench.sh` does the whole run: it pins one core, takes its sibling thread
 offline, builds with `-march=native`, and times every model in a fixed shuffled order with repeats and a
 cold-cache pass. The core is pinned but not isolated from the operating system (`isolcpus`). Report Section
-9.4 covers the effect. It needs a real Linux machine with `sudo`, not Docker. The header of `bench.sh` lists
-what to copy over first.
+9.4 covers the effect. It needs a real Linux server with `sudo`, not Docker Desktop. It uses my trained
+models from the zip and the frozen pairs, so nothing is retrained. Your timings will differ a little from
+mine, but the speed order of the models should not.
 
-```
-sh infra/aws/bench.sh valid    # validation days, then pick and freeze
-sh infra/aws/bench.sh test     # test days
-```
+1. In the AWS console, launch an EC2 instance: type `c7i.2xlarge`, image Ubuntu Server 24.04, a **150 GB**
+   gp3 disk, a key pair you download, and SSH allowed from your IP.
+2. Connect from your computer (Mac Terminal or Windows PowerShell) and install the tools:
+
+   ```
+   ssh -i <key>.pem ubuntu@<server ip>
+   sudo apt-get update && sudo apt-get install -y docker.io git build-essential cmake python3
+   sudo usermod -aG docker ubuntu
+   exit
+   ```
+
+   Then connect again with the same `ssh` command, so the Docker permission takes effect.
+3. Clone the repo and `cd` into it as in Setup ("Then, on either", step 1), then copy the zip over and
+   unzip it as in The data.
+4. Build the image, open the Docker shell, build the C++, then convert the raw files and compute the
+   features (Level 1, then Level 2 steps 1 and 2). Scoring in step 6 reads the features.
+
+   ```
+   docker build -t stat4170-final -f infra/docker/Dockerfile .
+   docker run --rm -it -v "$PWD:/work" stat4170-final bash
+   sh cpp/test.sh
+   python python/mbo/convert.py
+   python python/mbo/export.py
+   exit
+   ```
+
+5. On the server itself, outside Docker, run the timing in two phases:
+
+   ```
+   sh infra/aws/bench.sh valid    # validation days and the group size sweep
+   sh infra/aws/bench.sh test     # test days, repeats and the cold-cache pass
+   ```
+
+6. Open the Docker shell again (the `docker run` line above) and score the new timings:
+
+   ```
+   python python/mbo/evaluate.py data/replay/aws_valid data/replay/aws_valid.npz
+   python python/mbo/evaluate.py data/replay/final data/replay/final.npz
+   python python/mbo/analysis.py judge data/replay/final.npz data/replay/final
+   for d in 20260812 20260813 20260814; do
+     python python/mbo/queue_race.py data/replay/final/$d $d 1ms data/replay/final/$d/queue_race_1ms.json
+     python python/mbo/placebo.py data/replay/final/$d $d
+   done
+   python python/mbo/report_summary.py
+   jupyter nbconvert --to notebook --execute --inplace report/report.ipynb
+   exit
+   ```
+
+   `report/report.ipynb` now shows the report's tables and figures with your timings.
+7. To look at it on your own computer, copy it back from there:
+   `scp -i <key>.pem ubuntu@<server ip>:~/Stat4170-FinalProject-EthanZhang/report/report.ipynb .`
+8. In the AWS console, terminate the instance and check that its volume is deleted, so billing stops.
 
 ## Rules I fixed in advance
 
