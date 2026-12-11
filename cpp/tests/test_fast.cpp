@@ -2,6 +2,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <limits>
 #include <memory>
@@ -16,11 +17,14 @@
 #include "hp/mbo_features.hpp"
 #include "hp/mbo_models.hpp"
 #include "hp/model.hpp"
-#include "support.hpp"
 
 namespace {
 
-std::string mbo_model(const std::string& name) { return test::data_dir() + "/../models/valid/cpp/" + name; }
+// The validation models from python/mbo/export_models.py valid. Override with HOTPATH_MODELS_DIR.
+std::string mbo_model(const std::string& name) {
+  const char* env = std::getenv("HOTPATH_MODELS_DIR");
+  return std::string(env ? env : HOTPATH_MODELS_DIR) + "/" + name;
+}
 
 // Rows that sit exactly on, one float above and one float below the split thresholds of each feature,
 // mixed with random values, all float-rounded like the replay's inputs.
@@ -82,18 +86,6 @@ TEST_CASE("fdown gives the largest float not above t", "[fast]") {
   }
   CHECK(FT::fdown(1.0) == 1.0f);
   CHECK(FT::fdown(0.1) < 0.1f);   // 0.1f rounds up, so fdown steps one float down
-}
-
-TEST_CASE("fast trees equal flat trees bit for bit on the CS3 models", "[fast]") {
-  REQUIRE_BRIDGE_DATA();
-  const auto ref = hp::load_reference(test::data("reference_drop.bin"));
-  for (const std::string name : {"W1", "W2", "W3"}) {
-    const auto f = hp::load_model(test::data("models/" + name + ".bin"));
-    std::vector<double> X(ref.X.begin(), ref.X.begin() + static_cast<std::ptrdiff_t>(ref.n * ref.n_features));
-    for (double& v : X) v = static_cast<double>(static_cast<float>(v));
-    check_all_groups<hp::kNumFeatures>(f, X, name + " reference rows");
-    check_all_groups<hp::kNumFeatures>(f, probe_rows<hp::kNumFeatures>(f, 20000, 1), name + " threshold probes");
-  }
 }
 
 TEST_CASE("fast trees equal flat trees bit for bit on the MBO models", "[fast]") {

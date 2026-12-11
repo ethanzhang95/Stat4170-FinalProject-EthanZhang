@@ -58,9 +58,7 @@ if [ "$PHASE" = valid ]; then
   DAYS="20260810 20260811"
   OUT=data/replay/aws_valid
 
-  # bit-exact tests with GCC (the bridge tests skip without the CS3 files, the MBO ones read $DIR
-  # through data/bridge/.., which has to exist)
-  mkdir -p data/bridge
+  # bit-exact tests with GCC (they read the models in $DIR)
   cmake -S cpp -B cpp/build-test -DCMAKE_BUILD_TYPE=Release -DHOTPATH_NATIVE=ON > /dev/null
   cmake --build cpp/build-test --target unit_tests -j > /dev/null
   ./cpp/build-test/tests/unit_tests "[fast]" > "$RES/unit_tests_fast.txt" || { cat "$RES/unit_tests_fast.txt"; echo "bit-exact tests FAILED, stopping"; exit 1; }

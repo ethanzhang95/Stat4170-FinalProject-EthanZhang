@@ -10,19 +10,14 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 option(HOTPATH_SANITIZE "Build with the address and undefined-behaviour sanitizers" OFF)
-option(HOTPATH_TSAN "Build with the thread sanitizer (for the S4 and S5 threading code)" OFF)
 option(HOTPATH_NATIVE "Tune for this machine's CPU (-march=native). Use only on the box that runs the timings" OFF)
-set(HOTPATH_DATA_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../data/bridge" CACHE PATH
-    "Folder with the files written by python/bridge/export.py")
+set(HOTPATH_MODELS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../data/models/valid/cpp" CACHE PATH
+    "Folder with the models written by python/mbo/export_models.py valid (the [fast] tests skip without it)")
 
 add_compile_options(-Wall -Wextra -Wpedantic -Wshadow)
 if(HOTPATH_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined)
-endif()
-if(HOTPATH_TSAN)
-  add_compile_options(-fsanitize=thread)
-  add_link_options(-fsanitize=thread)
 endif()
 
 # The hot path itself: header-only, no third-party dependencies.
