@@ -1,0 +1,11 @@
+{
+  "cold_p_ns": {
+    "max": 60852.41015625,
+    "p50": 20447.46875,
+    "p99": 34041.61328125
+  },
+  "cold_samples": 6204,
+  "every": 1000,
+  "evict_bytes": 8388608,
+  "model": "trees_big_fast 1ms"
+}

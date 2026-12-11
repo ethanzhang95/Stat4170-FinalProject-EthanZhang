@@ -1,0 +1,177 @@
+{
+ "frozen_utc": "2026-12-10T08:03:48+00:00",
+ "note": "Plan v10 freeze before scoring the test days (Aug 12-14). Pairs chosen on validation only (rule b). Second freeze: MLP retrained on all rows with 3 seeds. Third freeze: pairs re-picked with the same rule on the AWS validation timings (Intel Xeon 8488C, pinned core), which add the bit exact fast trees and fast MLP. Families are unchanged. Smart variants move to trees_big_fast and mlp_fast. No test day was scored before this.",
+ "pairs": {
+  "100us": {
+   "smart": "trees_big",
+   "smart_variant": "trees_big_fast",
+   "fast": "wmid",
+   "fast_variant": "wmid"
+  },
+  "300us": {
+   "smart": "trees_big",
+   "smart_variant": "trees_big_fast",
+   "fast": "wmid",
+   "fast_variant": "wmid"
+  },
+  "1ms": {
+   "smart": "mlp",
+   "smart_variant": "mlp_fast",
+   "fast": "wmid",
+   "fast_variant": "wmid"
+  },
+  "3ms": {
+   "smart": "mlp",
+   "smart_variant": "mlp_fast",
+   "fast": "wmid",
+   "fast_variant": "wmid"
+  },
+  "10ms": {
+   "smart": "mlp",
+   "smart_variant": "mlp_fast",
+   "fast": "wmid",
+   "fast_variant": "wmid"
+  },
+  "50ms": {
+   "smart": "mlp",
+   "smart_variant": "mlp_fast",
+   "fast": "wmid",
+   "fast_variant": "wmid"
+  }
+ },
+ "mlp_seeds": {
+  "100us": {
+   "width": 64,
+   "epochs": 4,
+   "r2_valid": 0.09808589701368242,
+   "r2_valid_seeds": [
+    0.09808589701368242,
+    0.09052827775168448,
+    0.1013206987384132
+   ],
+   "r2_valid_mean": 0.09664495783459337,
+   "r2_valid_sd": 0.004522264696445135
+  },
+  "300us": {
+   "width": 64,
+   "epochs": 3,
+   "r2_valid": 0.13508217259451338,
+   "r2_valid_seeds": [
+    0.13508217259451338,
+    0.13652896725880237,
+    0.13495149601422107
+   ],
+   "r2_valid_mean": 0.13552087862251228,
+   "r2_valid_sd": 0.0007148198449596186
+  },
+  "1ms": {
+   "width": 64,
+   "epochs": 6,
+   "r2_valid": 0.173859717771512,
+   "r2_valid_seeds": [
+    0.173859717771512,
+    0.1807854490434636,
+    0.1699595615370484
+   ],
+   "r2_valid_mean": 0.174868242784008,
+   "r2_valid_sd": 0.0044768144999922915
+  },
+  "3ms": {
+   "width": 64,
+   "epochs": 5,
+   "r2_valid": 0.16780781661307798,
+   "r2_valid_seeds": [
+    0.16780781661307798,
+    0.16701685925673215,
+    0.16231579836574406
+   ],
+   "r2_valid_mean": 0.1657134914118514,
+   "r2_valid_sd": 0.002424134472557716
+  },
+  "10ms": {
+   "width": 64,
+   "epochs": 5,
+   "r2_valid": 0.15427153680716266,
+   "r2_valid_seeds": [
+    0.15427153680716266,
+    0.16319051847497068,
+    0.15566509364996195
+   ],
+   "r2_valid_mean": 0.15770904964403176,
+   "r2_valid_sd": 0.0039175141418118994
+  },
+  "50ms": {
+   "width": 32,
+   "epochs": 6,
+   "r2_valid": 0.09858303222098064,
+   "r2_valid_seeds": [
+    0.09858303222098064,
+    0.10732041531533687,
+    0.10699160889488568
+   ],
+   "r2_valid_mean": 0.1042983521437344,
+   "r2_valid_sd": 0.004043570186530875
+  }
+ },
+ "final_model_sha256": {
+  "data/models/final/cpp/linear_100us.bin": "53ca8ec6dd698749419aa898c35cea931cad1c2a32c73019d1262dbbf6cdb175",
+  "data/models/final/cpp/linear_10ms.bin": "e06a8be9a9cd53d3db53fe72a3f0c562778ca77d85f28b5b6d0444ac5fde08ea",
+  "data/models/final/cpp/linear_1ms.bin": "2a6ca92131c3810e9d75b8df590b875e766f5faa2f5a9cf151ff733489c4d836",
+  "data/models/final/cpp/linear_300us.bin": "fc675a7f7d712eb3acb4a2141876160002c37dc8ca165c76f1a85b6486435f6c",
+  "data/models/final/cpp/linear_3ms.bin": "b6da3bd147b8218de35f3371e4862cb5e2a37e336a618387527f0948e371b219",
+  "data/models/final/cpp/linear_50ms.bin": "634f825dae5a2ce7b857eb5610ac96c1a542a56d253e2eecc39ae7edc0a4b433",
+  "data/models/final/cpp/mlp_100us.bin": "99cd09b2ecdd771a91f382b7d83ec4f154fb2dfab22258d12121ca679552f37d",
+  "data/models/final/cpp/mlp_10ms.bin": "8060910cfc74b595a29c5d1d7720a748e4da306a7f9ab82283d3f3ac91fc282a",
+  "data/models/final/cpp/mlp_1ms.bin": "1897a9c57e55fc3ebf7214423b978f99020d4071516d80ffa0094af3c203b9b6",
+  "data/models/final/cpp/mlp_300us.bin": "431fc99c08ead709eb7469a0fbc5bf54e01886a3495827a0a15eec4724e744ba",
+  "data/models/final/cpp/mlp_3ms.bin": "6254e4d0c24d095ff01245d8d001e375516df0181d72d740ba9fc1509202d4cb",
+  "data/models/final/cpp/mlp_50ms.bin": "c41856c55b7bfe9648f70d6701ab50631d010770162d45af9ad3dc99067d894c",
+  "data/models/final/cpp/models.json": "989ddec26daa4e6f7b5820e093f2dcd9203247466d9096e8aa499ec88cef3795",
+  "data/models/final/cpp/trees_big_100us.bin": "a292db633d4625ef4f09524a5d7f11eafcb73d6198ac374346add8c836daed32",
+  "data/models/final/cpp/trees_big_10ms.bin": "1cb2db14228c79ae668c7305c54915cd67b2b3aa4dac02054480fd5263d5ab04",
+  "data/models/final/cpp/trees_big_1ms.bin": "dd216cf1e85556171fb912b73fe13406d2d004d5a060ca74e310488551fbef3e",
+  "data/models/final/cpp/trees_big_300us.bin": "b4f4cf2ab56fe917ec6078a9b0c10a11bf5feeccb660a4b8d407c4e15d493398",
+  "data/models/final/cpp/trees_big_3ms.bin": "9b4b614343c9359eb3612cdcab67939762717a8167fb32bc1fbd5742d138eff9",
+  "data/models/final/cpp/trees_big_50ms.bin": "556ffbb8987548d57badc0c943a63dc1744bc79020133232e600f6416df60f18",
+  "data/models/final/cpp/trees_small_100us.bin": "58b7e9ff3fde396cfd7f7d929074101664e764e18d21ecffd31163b343d3b259",
+  "data/models/final/cpp/trees_small_10ms.bin": "3e9b124e71ecf2f3f830b2d1d1934e0e1d3ed116a2b6f62544f113e0cbfa4f75",
+  "data/models/final/cpp/trees_small_1ms.bin": "2abc92b06d0327939f4fe95e0f0e46e401c03a5283e8577b6ece6a33812c3315",
+  "data/models/final/cpp/trees_small_300us.bin": "b00bbc30ba9b9154e626b681e91bcd57a8ba634b70541c44596c102238a77fbc",
+  "data/models/final/cpp/trees_small_3ms.bin": "ca7b580e164482177b227c650d3f70b4db806263f32593d31ae85be0aedc4a41",
+  "data/models/final/cpp/trees_small_50ms.bin": "fd20a27f21271fa0d9bbbc6942c589a2b8aa9a4a3bdf3a897ba6b964c9bbd9a8"
+ },
+ "code_sha256": {
+  "cpp/app/book_check.cpp": "d5415d458756089c8ec3fd28bfdd88bb795e9e0f2abc15921d54fc3f634b8dff",
+  "cpp/app/export_features.cpp": "4b42f676a181db4341e0bad3512ff7b262c14277be7b78666b47de8cd7654a74",
+  "cpp/app/hp_check.cpp": "b463aefe4376dd5c022a93b89bd350d0cdefc61827f38d5434f667031b083335",
+  "cpp/app/replay.cpp": "4cfd68f41013b70e565d64e6bd259a85925d44f7e8c267bc2ae73f38188ceab1",
+  "cpp/include/hp/constants.hpp": "638e6e085ebba4b4a7c5bcdcc2a3c14db58a97eee78ffd0a70f0837e9eb071b7",
+  "cpp/include/hp/features.hpp": "781e3e2ed663843b37980e19758f4aa9b267e6125b92ccc1aa845aa736d6c6c9",
+  "cpp/include/hp/formats.hpp": "ede459d26b290ca2e0bd634bf4f22b7dc20b06ae7352c1d672512e92fa41947e",
+  "cpp/include/hp/hotpath.hpp": "19023c743ab2019281e29ab61dd2a39d7777cd10e56b9bdb4dd02e9da68954a0",
+  "cpp/include/hp/mbo.hpp": "fe0afa35e4bf0494e57148e34876efaca42526ad891b6442be68ec24b3315c51",
+  "cpp/include/hp/mbo_features.hpp": "139f4dd0792996c5b5b43c791e19a820f89e75e245317ee9350b86fb6dde04f0",
+  "cpp/include/hp/mbo_models.hpp": "457d7940b3c7d3f0d51ae0ba50a5475e321205ab69daebaa02fc87717b22f8c8",
+  "cpp/include/hp/model.hpp": "cac52f36b23c800bead94491779688c51478cd6d5b97ec8c66baef2b6a663985",
+  "cpp/include/hp/queue.hpp": "b72076597ea7fd2b804d1fec33e139852cb5c4206969d6d2ddce22aa6f13fd70",
+  "cpp/include/hp/ring.hpp": "bf65779ad5ab2567771d6d183483aeed846637820513337b26c173c3f4ac4699",
+  "cpp/include/hp/strategy.hpp": "b6ff5c3514bb966fc74219d06528d93173133ce32b68d3e53d02841ede23ff44",
+  "cpp/include/hp/timer.hpp": "cf580e9a17a2011ecfc3498a2718e33a7d166de491c038f8fd0f4439151e4109",
+  "python/mbo/analysis.py": "a8e657a299e2f471f9c8f9a2b6cefb5754c39ce4481c320daa38ecba80f327bc",
+  "python/mbo/book.py": "b9b2761f5786e3683e438da5debbe498cef7eb3a5a7ecd32b8f55f173821dd81",
+  "python/mbo/check_book.py": "15a547a88a3d00bbb89a64c997dd9d23615f6a0649d3ea510173f597baf077b5",
+  "python/mbo/check_parity.py": "a895cc7a8780d3a11729113b3f5a4a2b46c7c938957fd057a621fe373e19311c",
+  "python/mbo/convert.py": "49181b7c67233d26d06261eb4b20df952070e76e91c0505b6cb8444e38bea796",
+  "python/mbo/dataset.py": "c7618fdaf067da457556e48c268e397f9fd4a0500f13693bd80e128701439ddc",
+  "python/mbo/evaluate.py": "c20350ac9703a394d4acc5255031b6d04c395922eb9587866027c3c153a1cedf",
+  "python/mbo/export.py": "eaafab1b6c21fb760bf07d11777c69660757a3b0fb9e76acd30abffa3b53b9ac",
+  "python/mbo/export_models.py": "eeb029a7f852de0428e03a33a1c637f0b367b2b53d729218a04cb794fb88f335",
+  "python/mbo/placebo.py": "1367c3c5e7a51f1a0331a0d2f48be26e484e40e9712f7606d54b0d60a1e303f1",
+  "python/mbo/queue_race.py": "00609866bcdb448e57bf8cce4a23972e5b2b9fffea296ecdb04cab7c8c7d8b72",
+  "python/mbo/replay_all.py": "ab53040d4abe7fda74cd97cb10a28b7bf5c1c1aa5c9c6197c0688e88f5fd7bdc",
+  "python/mbo/score.py": "35c5edcbe59b27078a43a1fa42c10f99917582d317b58a790b9c4f0020b7d390",
+  "python/mbo/test_score.py": "6a943302e229f48e69d68328e891873076dfae2e9ea76c4ff149d31a7f235c6f",
+  "python/mbo/train.py": "78bd00f5cf763f07f86a5921b359d00f811460b8ed748f1a7db5d85550947ce8",
+  "python/mbo/train_mlp.py": "cef9b19bfe34ce09357cf938899e80abbba5c51b02f7c482cb6e7efa144a98b3"
+ }
+}

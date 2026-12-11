@@ -7,17 +7,20 @@ compute, and the price keeps moving while it runs. I time five forecasting model
 order data for SPY and give each one credit only for what it predicts before it happens. The question
 is which model wins at each horizon from **100 µs** to **50 ms**.
 
-The report is a separate Jupyter notebook, submitted with this repo. This README is how to check and
-reproduce the code.
+The report is `report.pdf`, submitted with this repo. The notebook `report/report.ipynb` rebuilds every
+number, table and figure in it from small summary files in `report/summary/` (timings, per-minute score
+totals and counts, no market data). It runs in a few seconds and needs no licensed data. This README is how
+to check and reproduce everything else.
 
 ## What's in the repo
 
 | Path | What it holds |
 |---|---|
 | `cpp/` | The hot path: order book builder, features, models, the replay that times them, and unit tests |
-| `python/mbo/` | Data conversion, training, model export, scoring, the winning rule, queue race, placebo |
+| `python/mbo/` | Data conversion, training, model export, scoring, the fast-vs-smart test, queue race, placebo |
 | `python/download_data.py` | Downloads the Databento files (needs a Databento account, see below) |
 | `requirements.txt` | Every Python package, pinned |
+| `report/` | The notebook that rebuilds the report's numbers, its summary files and figures |
 | `frozen/` | The choices locked before the test days were scored: `freeze.json` and `pairs_validation.json` |
 | `infra/docker/` | The Linux environment used below |
 | `infra/aws/` | The timing run on the AWS server (`bench.sh`) |
@@ -108,11 +111,15 @@ for d in 20260812 20260813 20260814; do
   python python/mbo/queue_race.py data/replay/final/$d $d 1ms data/replay/final/$d/queue_race_1ms.json
   python python/mbo/placebo.py data/replay/final/$d $d
 done
+
+# 7. Write the small result files the report reads, then rerun the notebook
+python python/mbo/report_summary.py
+jupyter nbconvert --to notebook --execute --inplace report/report.ipynb
 ```
 
 What should match and what won't:
 
-- **Book check, parity, and skill as if instant** should match my report. These don't depend on the
+- **Book check, parity, and instant skill** should match my report. These don't depend on the
   machine. The neural net may differ in the last bit between compilers and operating systems, which is
   far below anything the report rounds to.
 - **Timings and timed skill will differ.** Your machine is not my AWS server, and Docker on a Mac runs
@@ -129,7 +136,8 @@ What should match and what won't:
 My timings come from one dedicated core of an AWS `c7i.2xlarge` (Intel Xeon Platinum 8488C, Ubuntu
 24.04, GCC 13.3). `infra/aws/bench.sh` does the whole run: it pins one core, takes its sibling thread
 offline, builds with `-march=native`, and times every model in a fixed shuffled order with repeats and a
-cold-cache pass. It needs a real Linux machine with `sudo`, not Docker. The header of `bench.sh` lists
+cold-cache pass. The core is pinned but not isolated from the operating system (`isolcpus`). Report Section
+9.4 covers the effect. It needs a real Linux machine with `sudo`, not Docker. The header of `bench.sh` lists
 what to copy over first.
 
 ```
@@ -142,5 +150,5 @@ sh infra/aws/bench.sh test     # test days
 The test days (Aug 12 to 14) were scored once, after the choices in `frozen/` were committed. The commit
 history shows the order: `Refreeze pairs on AWS validation timings` comes before any test result. The
 file hashes in `frozen/freeze.json` describe the code at that commit (986d64a). Later commits only
-removed unused code and comments. Checked on Aug 12, they give byte-identical features and forecasts
+removed unused code and comments. Checked on the Aug 12 data, they give byte-identical features and forecasts
 for every model.
