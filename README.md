@@ -167,3 +167,20 @@ history shows the order: `Refreeze pairs on AWS validation timings` comes before
 file hashes in `frozen/freeze.json` describe the code at that commit (986d64a). Later commits only
 removed unused code and comments. Checked on the Aug 12 data, they give byte-identical features and forecasts
 for every model.
+
+## Credits
+
+Code and libraries this project uses:
+
+- **Catch2** v3.8.1 (https://github.com/catchorg/Catch2, BSL-1.0): the C++ unit tests, downloaded at build time.
+- **CLI11** v2.4.2 (https://github.com/CLIUtils/CLI11, BSD-3-Clause) and **nlohmann/json** v3.11.3
+  (https://github.com/nlohmann/json, MIT): command-line options and JSON manifest files in the C++
+  programs. Both are copied unchanged into `cpp/third_party/` with their licenses. `cpp/third_party/README.md`
+  lists their sources and checksums.
+- **LightGBM** (https://github.com/microsoft/LightGBM): trains the small and big trees.
+- **PyTorch** (https://github.com/pytorch/pytorch): trains the MLP.
+- **Databento Python client** (https://github.com/databento/databento-python): downloads the market data.
+
+Papers: Avellaneda and Stoikov (2008), *High-frequency trading in a limit order book*, for the
+reservation-price quote. Cont, Kukanov and Stoikov (2014), *The price impact of order book events*, for
+the order flow imbalance feature.
