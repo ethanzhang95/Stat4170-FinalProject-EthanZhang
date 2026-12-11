@@ -270,14 +270,6 @@ mine, but the speed order of the models should not.
    `scp -i <key>.pem ubuntu@<server ip>:~/Stat4170-FinalProject-EthanZhang/report/report.ipynb .`
 8. In the AWS console, terminate the instance and check that its volume is deleted, so billing stops.
 
-## Rules I fixed in advance
-
-The test days (Aug 12 to 14) were scored once, after the choices in `frozen/` were committed. The commit
-history shows the order: `Refreeze pairs on AWS validation timings` comes before any test result. The
-file hashes in `frozen/freeze.json` describe the code at that commit (986d64a). Later commits only
-removed unused code and comments. Checked on the Aug 12 data, they give byte-identical features and forecasts
-for every model.
-
 ## Credits
 
 Code and libraries this project uses:
