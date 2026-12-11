@@ -65,23 +65,27 @@ With your own Databento account you can download the same files instead with
 ## Level 0: check the report's numbers (a few minutes, any computer)
 
 `report/report.ipynb` rebuilds every number, table and figure in the report from `report/summary/`. It
-needs no data, no Docker and no C++, only Python 3.
+needs no data, no Docker and no C++, only Python 3.13 (from python.org). From the repo root,
+make a virtual environment, install the pinned packages into it, and open the notebook. The install is
+about 1.5 GB, because `requirements.txt` also has the training packages.
 
 Mac or Linux terminal:
 
 ```
-python3 -m pip install numpy pandas matplotlib jupyter
-python3 -m jupyter notebook report/report.ipynb
+python3.13 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m jupyter notebook report/report.ipynb
 ```
 
-Windows PowerShell (install Python from python.org first):
+Windows PowerShell:
 
 ```
-py -m pip install numpy pandas matplotlib jupyter
-py -m jupyter notebook report\report.ipynb
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m jupyter notebook report\report.ipynb
 ```
 
-The notebook opens in your browser. Choose Run, then Run All Cells.
+The notebook opens in your browser. Choose Run, then Run All Cells. `.venv/` is in `.gitignore`.
 
 ## Setup: Docker Desktop (for Levels 1 and 2)
 
