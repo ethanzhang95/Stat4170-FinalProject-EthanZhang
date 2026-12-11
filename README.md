@@ -1,4 +1,4 @@
-# Fast or smart: timed forecasts for a SPY market maker
+# Forecast accuracy versus compute speed for a SPY market maker
 
 STAT 4170 final project. Ethan Zhang.
 
