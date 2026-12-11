@@ -1,0 +1,11 @@
+# The image only needs requirements.txt. Keep the licensed data and local builds out of the build context.
+data
+logs
+results
+cache
+.git
+**/build
+**/build-*
+**/.venv
+**/__pycache__
+python/finance
