@@ -7,9 +7,9 @@ Stage "final": refit the chosen settings on training + validation days (used on 
 Every model predicts the mid move in ticks. Settings are chosen by validation R^2 against the zero
 forecast (CS3's driftless baseline). Models and a results table go to data/models/<stage>/.
 
-Run from Stat4170-FinalProject:
-  python/finance/.venv/bin/python python/mbo/train.py valid
-  python/finance/.venv/bin/python python/mbo/train.py final
+Run from the repo root:
+  python python/mbo/train.py valid
+  python python/mbo/train.py final
 """
 import itertools
 import json

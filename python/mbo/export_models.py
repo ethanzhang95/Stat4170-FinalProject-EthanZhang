@@ -1,12 +1,12 @@
 """Write the trained models in the formats the C++ reads (plan v10, Section 5.4).
 
 data/models/<stage>/cpp/
-  linear_<h>.bin, trees_small_<h>.bin, trees_big_<h>.bin   python/bridge/formats.py model files (HPMD)
+  linear_<h>.bin, trees_small_<h>.bin, trees_big_<h>.bin   HPMD model files (model_file.py)
   mlp_<h>.bin                                              HPMP, read by cpp/include/hp/mbo_models.hpp
   models.json                                              weighted-mid slopes and the file list
 
-Run from Stat4170-FinalProject:
-  python/finance/.venv/bin/python python/mbo/export_models.py valid
+Run from the repo root:
+  python python/mbo/export_models.py valid
 """
 import json
 import struct
@@ -18,9 +18,8 @@ import numpy as np
 
 HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / "bridge"))
 from dataset import HORIZONS_NS  # noqa: E402
-from formats import KIND_LINEAR, KIND_TREES, trees_from_lightgbm, write_model  # noqa: E402
+from model_file import KIND_LINEAR, KIND_TREES, trees_from_lightgbm, write_model  # noqa: E402
 
 OUT = Path("data/models")
 

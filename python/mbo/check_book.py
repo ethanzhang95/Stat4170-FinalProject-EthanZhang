@@ -1,6 +1,6 @@
 """Check the reference book (book.py) against Databento MBP-10: top 10 levels per side, price, size and
-order count, at every MBP-10 record. Run from Stat4170-FinalProject:
-  python/finance/.venv/bin/python python/mbo/check_book.py <mbo.dbn.zst> <mbp10.dbn.zst> [max_checks]
+order count, at every MBP-10 record. Run from the repo root:
+  python python/mbo/check_book.py <mbo.dbn.zst> <mbp10.dbn.zst> [max_checks]
 """
 import sys, numpy as np, databento as db
 sys.path.insert(0, "python/mbo")

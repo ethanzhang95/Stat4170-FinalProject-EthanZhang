@@ -6,8 +6,8 @@ Output: data/mbo_bin/<same name>.bin = a 32-byte header plus the raw records, un
 Records are Databento's own C structs (56 bytes for MBO, 368 for MBP-10), so cpp/include/hp/mbo.hpp
 reads them in place. A file is rebuilt only when its source hash changes.
 
-Run from Stat4170-FinalProject:
-  python/finance/.venv/bin/python python/mbo/convert.py
+Run from the repo root:
+  python python/mbo/convert.py
 """
 import hashlib
 import struct
@@ -62,7 +62,7 @@ def convert(src, kind):
 
 def main():
     if not SRC.exists():
-        raise SystemExit("Run from Stat4170-FinalProject after python/download_data.py.")
+        raise SystemExit("Run from the repo root after python/download_data.py.")
     for kind in KINDS:
         for src in sorted((SRC / kind).glob("*.dbn.zst")):
             convert(src, kind)

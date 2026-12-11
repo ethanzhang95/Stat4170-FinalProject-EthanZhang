@@ -4,8 +4,8 @@ Each day goes to data/features/<yyyymmdd>/. A day is redone only when its source
 settings change. Rows are a fixed pseudo-random 1 in STRIDE sample of exchange events (the same rule
 on every day); every event's time and mid is always written, so targets are exact.
 
-Run from Stat4170-FinalProject after python/mbo/convert.py and building the C++ (cpp/test.sh):
-  python/finance/.venv/bin/python python/mbo/export.py
+Run from the repo root after python/mbo/convert.py and building the C++ (cpp/test.sh):
+  python python/mbo/export.py
 """
 import json
 import platform

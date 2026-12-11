@@ -1,8 +1,8 @@
 """Train the MLP for every horizon (plan v10, Section 3.3), on the Mac GPU (MPS) when available.
 
 Inputs: the 52 features plus the last 16 events (7 numbers each), 164 in all. Each input goes through
-a signed log, sign(x) * log1p(|x|), then is standardized with training statistics (the same recipe as
-SeqMLP in python/finance/dev/engine.py). Network: 164 -> W -> W -> 1 with ReLU, W tuned in {32, 64}.
+a signed log, sign(x) * log1p(|x|), then is standardized with training statistics.
+Network: 164 -> W -> W -> 1 with ReLU, W tuned in {32, 64}.
 Loss: mean squared error on the mid move in ticks.
 
 Every model uses ALL exported rows of its days, the same rows the trees are fitted on. Everything
@@ -15,9 +15,9 @@ one from the first seed (fixed in advance); the others measure the spread across
 
 Saves data/models/<stage>/mlp_<h>.npz (first seed) and mlp_results.json (every seed's curve).
 
-Run from Stat4170-FinalProject:
-  python/finance/.venv/bin/python python/mbo/train_mlp.py valid
-  python/finance/.venv/bin/python python/mbo/train_mlp.py final
+Run from the repo root:
+  python python/mbo/train_mlp.py valid
+  python python/mbo/train_mlp.py final
 """
 import json
 import sys

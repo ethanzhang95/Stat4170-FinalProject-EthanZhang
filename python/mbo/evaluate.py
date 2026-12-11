@@ -1,6 +1,6 @@
 """Timed scores for every replayed model, day and horizon (plan v10, Section 4).
 
-  python/finance/.venv/bin/python python/mbo/evaluate.py <replay_root> <out.npz> [days...]
+  python python/mbo/evaluate.py <replay_root> <out.npz> [days...]
 
 <replay_root>/<day>/<model>_<h>.* come from hp_replay. Decision points are every exchange event in
 market hours with a known target. For each (day, model, horizon) and each d it stores per-minute

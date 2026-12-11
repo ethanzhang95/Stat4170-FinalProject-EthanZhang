@@ -1,7 +1,7 @@
 """Queue race (plan v10, Section 4.5): after each price move, how many real orders join the new best
 price before my quote could?
 
-  python/finance/.venv/bin/python python/mbo/queue_race.py <replay_dir_for_day> <day> <horizon> <out.json>
+  python python/mbo/queue_race.py <replay_dir_for_day> <day> <horizon> <out.json>
 
 A race starts at every exchange event where the best bid (or best ask) price changes, at its time tau.
 Joiners are add (or modify) records on that side at that new best price after tau. They are counted

@@ -1,7 +1,7 @@
 """Parity: the C++ replay's forecasts against the Python models on the exported rows of one day
 (plan v10, Section 5.3, correctness). Run after hp_replay for that day.
 
-  python/finance/.venv/bin/python python/mbo/check_parity.py <day> <stage> <replay_dir>
+  python python/mbo/check_parity.py <day> <stage> <replay_dir>
 
 Layout changes must give identical forecasts (flat vs pointer trees). Arithmetic changes may differ a
 little (LightGBM sums in its own order, the MLP trains in float32, mlp_f32 runs in float32).

@@ -1,5 +1,5 @@
-"""Hand-made checks of the timed scoring rule (plan v10, Section 4). Run from Stat4170-FinalProject:
-  python/finance/.venv/bin/python python/mbo/test_score.py
+"""Hand-made checks of the timed scoring rule (plan v10, Section 4). Run from the repo root:
+  python python/mbo/test_score.py
 """
 import sys
 from pathlib import Path

@@ -8,9 +8,9 @@ Shows the cost first and asks before spending any credits. Files go to
 data/databento/ (gitignored, licensed: never commit or share publicly).
 Every download is logged to data/databento/download_log.jsonl.
 
-Run from Stat4170-FinalProject/:
-  python/finance/.venv/bin/python python/download_data.py              # Aug 12 only
-  python/finance/.venv/bin/python python/download_data.py --all        # all 15 days
+Run from the repo root/:
+  python python/download_data.py              # Aug 12 only
+  python python/download_data.py --all        # all 15 days
 """
 import argparse
 import getpass
@@ -63,7 +63,7 @@ def main():
     ap.add_argument("--all", action="store_true", help="all 15 days instead of Aug 12 only")
     args = ap.parse_args()
     if not Path("python/download_data.py").exists():
-        raise SystemExit("Run this from the Stat4170-FinalProject folder.")
+        raise SystemExit("Run this from the repo root.")
 
     key = os.environ.get("DATABENTO_API_KEY") or getpass.getpass("Databento API key (hidden): ")
     client = db.Historical(key)

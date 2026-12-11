@@ -2,7 +2,7 @@
 part of the day. If skill comes from real information about the next move (and not from a bug that
 lets the target leak into the forecast), the placebo skill must be about zero or below.
 
-  python/finance/.venv/bin/python python/mbo/placebo.py <replay_dir_for_day> <day>
+  python python/mbo/placebo.py <replay_dir_for_day> <day>
 
 The target series is rotated by whole 1-minute blocks (half a day), which keeps its shape and size but
 breaks its link to the forecasts.

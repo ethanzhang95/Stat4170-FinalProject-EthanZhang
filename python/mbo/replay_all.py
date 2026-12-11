@@ -1,6 +1,6 @@
 """Run hp_replay for every model and horizon on a set of days (plan v10, Section 5).
 
-  python/finance/.venv/bin/python python/mbo/replay_all.py <stage> <out_root> <day> [<day> ...]
+  python python/mbo/replay_all.py <stage> <out_root> <day> [<day> ...]
 
 stage "valid" uses models fitted on the training days, "final" the refit ones. Models run in random
 order (fixed seed) so drift in machine speed over the run doesn't line up with one model.
