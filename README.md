@@ -34,15 +34,30 @@ first 18 features are CS3's, ported line by line to C++ (`cpp/include/hp/feature
 ## The data
 
 The order data is licensed from Databento (XNAS.ITCH, SPY, Jul 27 to Aug 14 2026), so it is not in this
-repo. I share it by private link. Put the two folders from the link here:
+repo. I share it privately as one zip, `EthanZhangStat4170FinalProjectData.zip` (3.5 GB), sent with the
+submission.
 
-```
-data/databento/   the raw order files (3.8 GB)
-data/models/      my trained models (116 MB), so the checks can run without retraining
-```
+1. Download the zip from the private link.
+2. Move it into the root of this repo (the folder with this README).
+3. Unzip it there:
 
-Please don't share them further. With your own Databento account you can download the same files with
+   ```
+   unzip EthanZhangStat4170FinalProjectData.zip
+   ```
+
+4. Check that these two folders now exist:
+
+   ```
+   data/databento/   the raw order files, one per trading day (3.8 GB)
+   data/models/      my trained models (116 MB), used by the Level 1 tests
+   ```
+
+You can delete the zip afterwards. `data/` is in `.gitignore`, so none of it gets committed.
+
+With your own Databento account you can download the same files instead with
 `python python/download_data.py --all` (it shows the cost before spending anything, about $13).
+
+Checking the report's numbers (`report/report.ipynb`) needs none of this data.
 
 ## Setup: Docker
 
