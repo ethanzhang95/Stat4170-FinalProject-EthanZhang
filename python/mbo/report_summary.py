@@ -5,8 +5,8 @@
 Copies the scores, picks, verdict, timings and queue race from data/, and computes three summaries from
 the test days: the placebo, events per microsecond after a mid change (Section 7.4), and weighted-mid
 forecasts that took far longer than usual (Section 9.4). Everything written is an aggregate. No prices or
-orders leave data/. Timing extras that only infra/aws/bench.sh makes (repeats, cold cache, group sizes,
-machine info) are kept as they are when that run is missing.
+orders leave data/. Timings go into one file, timing.json. Extras that only infra/aws/bench.sh makes (repeats, cold
+cache, group sizes, machine info) are kept as they are when that run is missing.
 """
 import contextlib
 import io
@@ -39,15 +39,6 @@ def copy(src, dst):
     shutil.copy2(src, OUT / dst)
 
 
-def copy_dir(src, dst, pattern="*.json", skip=()):
-    if src is None or not Path(src).exists():
-        print("kept existing", dst)
-        return
-    for f in sorted(Path(src).glob(pattern)):
-        if f.name not in skip:
-            copy(f, Path(dst) / f.name)
-
-
 # Scores, picks and the verdict (the AWS run if present, otherwise the README's Level 2 outputs)
 copy(first(REPLAY / "aws_valid.npz", REPLAY / "valid.npz"), "valid.npz")
 copy(REPLAY / "final.npz", "test.npz")
@@ -55,19 +46,36 @@ copy(REPLAY / "final.judged.json", "test.judged.json")
 copy("frozen/pairs_validation.json", "pairs_validation.json")
 copy("frozen/freeze.json", "freeze.json")
 
-# Timings
+# Timings, merged into one file keyed by the run's own file names
+timing = {}
+
+
+def add_timings(src, key, pattern="*.json", skip=()):
+    for f in sorted(Path(src).glob(pattern)) if src is not None and Path(src).exists() else []:
+        if f.name not in skip:
+            timing[f"{key}/{f.name}"] = json.loads(f.read_text())
+
+
 for day in VALID:
-    copy_dir(first(REPLAY / "aws_valid" / day, REPLAY / "valid" / day), f"timing/main/{day}")
+    add_timings(first(REPLAY / "aws_valid" / day, REPLAY / "valid" / day), f"main/{day}")
 for day in TEST:
-    copy_dir(REPLAY / "final" / day, f"timing/test/{day}", skip={"queue_race_1ms.json"})
+    add_timings(REPLAY / "final" / day, f"test/{day}", skip={"queue_race_1ms.json"})
 for rep in sorted((REPLAY / "aws_valid_reps").glob("rep*")):
-    copy_dir(rep, f"timing/reps/{rep.name}")
-copy_dir(first(REPLAY / "cold"), "timing/cold")
+    add_timings(rep, f"reps/{rep.name}")
+add_timings(REPLAY / "cold", "cold")
 for g in sorted((REPLAY / "aws_gsweep").glob("g*")):
-    copy_dir(g, f"timing/gsweep/{g.name}")
-copy_dir(first(REPLAY / "valid_opt" / "20260810"), "timing/mac", pattern="*_1ms.json")
+    add_timings(g, f"gsweep/{g.name}")
+add_timings(REPLAY / "valid_opt" / "20260810", "mac", pattern="*_1ms.json")
 for f in ("machine_valid.txt", "machine_test.txt", "group.env"):
-    copy(first(Path("results/bench") / f), f"timing/{f}")
+    if (Path("results/bench") / f).exists():
+        timing[f] = (Path("results/bench") / f).read_text()
+old = json.loads((OUT / "timing.json").read_text()) if (OUT / "timing.json").exists() else {}
+kept = sorted({k.split("/")[0] for k in old} - {k.split("/")[0] for k in timing})
+if kept:
+    print("kept existing timings for", kept, "(their runs are missing)")
+timing = {**{k: v for k, v in old.items() if k.split("/")[0] in kept}, **timing}
+OUT.mkdir(parents=True, exist_ok=True)
+(OUT / "timing.json").write_text(json.dumps(timing, sort_keys=True))
 
 # Queue race
 for day in TEST:
