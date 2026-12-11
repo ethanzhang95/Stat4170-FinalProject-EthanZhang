@@ -1,4 +1,4 @@
-"""Queue race (plan v10, Section 4.5): after each price move, how many real orders join the new best
+"""Queue race: after each price move, how many real orders join the new best
 price before my quote could?
 
   python python/mbo/queue_race.py <replay_dir_for_day> <day> <horizon> <out.json>

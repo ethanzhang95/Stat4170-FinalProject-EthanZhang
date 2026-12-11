@@ -1,4 +1,4 @@
-"""Convert Databento .dbn.zst files to flat binary files the C++ code memory-maps (plan v10, Section 2).
+"""Convert Databento .dbn.zst files to flat binary files the C++ code memory-maps.
 
 Output: data/mbo_bin/<same name>.bin = a 32-byte header plus the raw records, unchanged.
   header "<4sIQQQ": magic ("MBO1" for MBO, "MP10" for MBP-10), version 1, record count,

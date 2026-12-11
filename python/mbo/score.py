@@ -1,4 +1,4 @@
-"""Score forecasts with their timing counted (plan v10, Section 4).
+"""Score forecasts with their timing counted.
 
 Every model and baseline is scored at the same decision points: exchange events s in market hours.
 At each one the desk quotes around a fair value FV(s), and the question is how well FV(s) predicts

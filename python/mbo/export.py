@@ -1,4 +1,4 @@
-"""Run the C++ feature exporter (cpp/app/export_features.cpp) on every day (plan v10, Section 3.2).
+"""Run the C++ feature exporter (cpp/app/export_features.cpp) on every day.
 
 Each day goes to data/features/<yyyymmdd>/. A day is redone only when its source file or the export
 settings change. Rows are a fixed pseudo-random 1 in STRIDE sample of exchange events (the same rule

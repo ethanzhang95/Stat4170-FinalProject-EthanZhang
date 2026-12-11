@@ -1,4 +1,4 @@
-"""Download the Databento data for the final project (plan v10, Section 2).
+"""Download the Databento data for the final project.
 
 SPY on Nasdaq (XNAS.ITCH):
   - MBO for each full trading day (the book builder needs the whole session)

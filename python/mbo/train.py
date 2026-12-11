@@ -1,4 +1,4 @@
-"""Fit and tune the linear, weighted-mid and tree models for every horizon (plan v10, Sections 3.3, 3.4).
+"""Fit and tune the linear, weighted-mid and tree models for every horizon.
 
 Stage "valid": fit on the training days, choose settings on the validation days, and save models
 fitted on the training days (used to pick the fast and smart models on validation).
@@ -27,7 +27,7 @@ SEED = 4170
 OUT = Path("data/models")
 TUNE_ROWS = 2_000_000          # rows sampled from the training days to tune trees on
 RIDGE_ALPHAS = [0.1, 10.0, 1000.0]
-TREES = {   # fixed tree counts (plan 3.3), tuned leaves, learning rate and minimum leaf size
+TREES = {   # fixed tree counts, tuned leaves, learning rate and minimum leaf size
     "trees_small": dict(n_estimators=32, grid=dict(num_leaves=[15, 31, 63], learning_rate=[0.1, 0.2],
                                                    min_child_samples=[200, 2000])),
     "trees_big": dict(n_estimators=512, grid=dict(num_leaves=[31, 63, 127], learning_rate=[0.02, 0.05],

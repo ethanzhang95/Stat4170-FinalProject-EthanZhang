@@ -1,5 +1,5 @@
 // Replay one day through the forecaster for one model, as fast as possible (no sleeping), timing every
-// step, then simulate waiting in bursts (plan v10, Sections 4.3 and 5.1).
+// step, then simulate waiting in bursts.
 //
 //   hp_replay <mbo.bin> <models_dir> <model> <horizon> <out_dir>
 //     model: wmid | linear | trees_small | trees_small_ptr | trees_small_fast | trees_big | trees_big_ptr |

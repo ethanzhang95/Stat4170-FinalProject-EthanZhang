@@ -1,4 +1,4 @@
-// Fixed-capacity ring buffer addressed by monotonic 64-bit absolute indices (design doc 1.4).
+// Fixed-capacity ring buffer addressed by monotonic 64-bit absolute indices.
 //
 // The Python feature code appends to ever-growing lists and keeps one read index per time window
 // (fp, cp, op, rp in stream_features). Here each stream keeps one ring, items keep their absolute

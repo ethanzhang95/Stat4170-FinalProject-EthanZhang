@@ -1,17 +1,16 @@
-// Model evaluators (design doc 1.6).
+// Model evaluators for the linear model and the trees. raw(x) is the forecast.
 //
-//   LinearModel   logistic regression: raw = w . x + b
-//   PointerTrees  S0 to S2 baseline: one heap node per tree node, children by pointer
-//   FlatTrees     S3: all nodes in one contiguous array of 16-byte nodes, left child = next node
+//   LinearModelT   ridge regression: raw = w . x + b
+//   PointerTreesT  the textbook layout: one heap node per tree node, children by pointer (a comparison)
+//   FlatTreesT     the plain layout: all nodes in one array of 16-byte nodes, left child = next node
+//   FastTreesT     the fast layout: 8-byte nodes, G trees walked in lockstep, same answer bit for bit
 //
-// Both tree layouts walk the trees with the same loop shape, so S3 measures memory layout and not
-// a different code shape. Trees are summed in file order, like LightGBM. The model output is a raw
-// score; p(next move up) = 1 / (1 + exp(-raw)), and the one-tick shift fires when |raw| > cutoff.
+// Pointer and flat trees walk the trees with the same loop shape, so they differ only in memory
+// layout. Trees are summed in file order, like LightGBM.
 #pragma once
 #include <algorithm>
 #include <bit>
 #include <cmath>
-#include <concepts>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -26,36 +25,19 @@
 #include <sys/mman.h>
 #endif
 
-#include "hp/constants.hpp"
 #include "hp/formats.hpp"
 
 namespace hp {
 
-// N is the number of features: 18 for the CS3 tape, MboFeatures::kNumAll for MBO (plan v10).
+// N is the number of features (MboFeatures::kNumAll).
 template <int N>
 using FeatureRowN = std::span<const double, N>;
-using FeatureRow = FeatureRowN<kNumFeatures>;
 
-template <class M>
-concept Model = requires(const M& m, FeatureRow x) {
-  { m.raw(x) } noexcept -> std::same_as<double>;
-  { m.cutoff_raw() } noexcept -> std::same_as<double>;
-};
-
-// W0: inventory skew only. Deliberately not a Model, so the hot path drops features and inference
-// at compile time.
-struct NoModel {};
-
-// +1 / -1 ticks when the model is confident enough, else 0.
-inline std::int8_t shift_of(double raw, double cutoff) noexcept {
-  return std::abs(raw) > cutoff ? (raw > 0 ? 1 : -1) : 0;
-}
-
-// ------------------------------------------------------------------ linear (logistic or ridge)
+// ------------------------------------------------------------------ linear
 template <int N>
 class LinearModelT {
  public:
-  explicit LinearModelT(const ModelFile& f) : b_(f.b), cutoff_(f.cutoff_raw) {
+  explicit LinearModelT(const ModelFile& f) : b_(f.b) {
     if (f.kind != 0) throw FormatError("not a linear model file");
     if (f.w.size() != N) throw FormatError("linear model has the wrong feature count");
     for (int j = 0; j < N; ++j) w_[j] = f.w[j];
@@ -65,15 +47,13 @@ class LinearModelT {
     for (int j = 0; j < N; ++j) s += w_[j] * x[j];
     return s + b_;
   }
-  double cutoff_raw() const noexcept { return cutoff_; }
 
  private:
   double w_[N];
-  double b_, cutoff_;
+  double b_;
 };
-using LinearModel = LinearModelT<kNumFeatures>;
 
-// ------------------------------------------------------------------ S0 to S2: pointer trees
+// ------------------------------------------------------------------ pointer trees
 template <int N>
 class PointerTreesT {
  public:
@@ -83,7 +63,7 @@ class PointerTreesT {
     std::unique_ptr<PNode> left, right;
   };
 
-  explicit PointerTreesT(const ModelFile& f) : cutoff_(f.cutoff_raw) {
+  explicit PointerTreesT(const ModelFile& f) {
     if (f.kind != 1) throw FormatError("not a tree model file");
     roots_.reserve(f.offsets.size() - 1);
     for (std::size_t k = 0; k + 1 < f.offsets.size(); ++k) roots_.push_back(build(f.nodes, f.offsets[k]));
@@ -98,17 +78,6 @@ class PointerTreesT {
     }
     return raw;
   }
-  double cutoff_raw() const noexcept { return cutoff_; }
-
-  // Share of child nodes that sit exactly one allocation after their parent in memory. Near 1 means
-  // the allocator laid the trees out almost contiguously anyway, which would shrink the S3 effect.
-  double adjacency_ratio() const {
-    std::size_t adjacent = 0, children = 0;
-    std::ptrdiff_t stride = 0;
-    for (const auto& root : roots_) count_adjacent(root.get(), adjacent, children, stride);
-    return children ? static_cast<double>(adjacent) / static_cast<double>(children) : 0.0;
-  }
-  std::size_t n_trees() const { return roots_.size(); }
 
  private:
   static std::unique_ptr<PNode> build(const std::vector<NodeRec>& nodes, std::uint32_t i) {
@@ -122,25 +91,11 @@ class PointerTreesT {
     }
     return n;
   }
-  static void count_adjacent(const PNode* n, std::size_t& adjacent, std::size_t& children, std::ptrdiff_t& stride) {
-    if (n->feature < 0) return;
-    const auto* p = reinterpret_cast<const char*>(n);
-    for (const PNode* c : {n->left.get(), n->right.get()}) {
-      const std::ptrdiff_t d = reinterpret_cast<const char*>(c) - p;
-      if (stride == 0 && d > 0) stride = d;   // the allocator's step for a PNode, taken from the first child
-      adjacent += (d == stride);
-      ++children;
-    }
-    count_adjacent(n->left.get(), adjacent, children, stride);
-    count_adjacent(n->right.get(), adjacent, children, stride);
-  }
 
   std::vector<std::unique_ptr<PNode>> roots_;
-  double cutoff_;
 };
-using PointerTrees = PointerTreesT<kNumFeatures>;
 
-// ------------------------------------------------------------------ S3: flat trees
+// ------------------------------------------------------------------ flat trees
 // Memory for the flat node array. With huge = true on Linux, the block is 2 MB aligned and marked
 // for transparent hugepages with madvise (needs THP mode "madvise" or "always"). The design does
 // not use MAP_HUGETLB, which needs pre-reserved hugepages.
@@ -184,7 +139,7 @@ class FlatTreesT {
   static_assert(sizeof(FlatNode) == 16);
 
   explicit FlatTreesT(const ModelFile& f, bool hugepages = false)
-      : mem_(sizeof(FlatNode) * f.nodes.size(), hugepages), cutoff_(f.cutoff_raw) {
+      : mem_(sizeof(FlatNode) * f.nodes.size(), hugepages) {
     if (f.kind != 1) throw FormatError("not a tree model file");
     nodes_ = static_cast<FlatNode*>(mem_.p);
     n_nodes_ = f.nodes.size();
@@ -208,20 +163,15 @@ class FlatTreesT {
     }
     return raw;
   }
-  double cutoff_raw() const noexcept { return cutoff_; }
-  std::size_t bytes() const { return sizeof(FlatNode) * n_nodes_; }
-  std::size_t n_trees() const { return roots_.size(); }
 
  private:
   ModelMemory mem_;
   FlatNode* nodes_ = nullptr;
   std::size_t n_nodes_ = 0;
   std::vector<std::uint32_t> roots_;
-  double cutoff_;
 };
-using FlatTrees = FlatTreesT<kNumFeatures>;
 
-// ------------------------------------------------------------------ fast trees (Dec 8 optimization)
+// ------------------------------------------------------------------ fast trees
 // Same trees and same answer as FlatTrees, bit for bit, built for a 2 MB L2 (c7i, Sapphire Rapids):
 //   * 8-byte nodes {float threshold, u8 feature, u16 right offset}: 8 per cache line, ~1 MB for 512 trees.
 //     The left child is the next node (preorder). Leaf values live in a separate double array.
@@ -246,7 +196,7 @@ class FastTreesT {
   static_assert(N < 255 && G >= 1);
   static constexpr int kXPad = (N + 1 + 15) / 16 * 16;   // N features, then NaN
 
-  explicit FastTreesT(const ModelFile& f, bool hugepages = false) : cutoff_(f.cutoff_raw) {
+  explicit FastTreesT(const ModelFile& f, bool hugepages = false) {
     if (f.kind != 1) throw FormatError("not a tree model file");
     const std::size_t T = f.offsets.size() - 1;
     n_trees_ = T;
@@ -321,9 +271,6 @@ class FastTreesT {
     for (std::size_t t = 0; t < n_trees_; ++t) raw += out[t];
     return raw;
   }
-  double cutoff_raw() const noexcept { return cutoff_; }
-  std::size_t bytes() const { return mem_.bytes; }
-  std::size_t n_trees() const { return n_trees_; }
 
   // the largest float not above t
   static float fdown(double t) noexcept {
@@ -355,10 +302,6 @@ class FastTreesT {
   std::vector<std::uint32_t> start_, slot_;   // per group position: root node, file position of the tree
   std::vector<int> steps_;                    // per group: steps to reach its deepest leaf
   mutable std::vector<double> leafval_;       // scratch: one value per tree, so one object per thread
-  double cutoff_;
 };
-
-static_assert(Model<LinearModel> && Model<PointerTrees> && Model<FlatTrees> && !Model<NoModel>);
-static_assert(Model<FastTreesT<kNumFeatures, 8>>);
 
 }  // namespace hp

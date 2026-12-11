@@ -1,4 +1,4 @@
-"""Timed scores for every replayed model, day and horizon (plan v10, Section 4).
+"""Timed scores for every replayed model, day and horizon.
 
   python python/mbo/evaluate.py <replay_root> <out.npz> [days...]
 

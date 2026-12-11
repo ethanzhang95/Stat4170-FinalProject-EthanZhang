@@ -1,4 +1,4 @@
-// Export one day of MBO features for training and scoring (plan v10, Sections 2.2, 3.2).
+// Export one day of MBO features for training and scoring.
 //
 //   hp_export <mbo.bin> <out_dir> <stride> <seed>
 //

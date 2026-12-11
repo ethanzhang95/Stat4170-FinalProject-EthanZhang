@@ -1,4 +1,4 @@
-"""Run hp_replay for every model and horizon on a set of days (plan v10, Section 5).
+"""Run hp_replay for every model and horizon on a set of days.
 
   python python/mbo/replay_all.py <stage> <out_root> <day> [<day> ...]
 

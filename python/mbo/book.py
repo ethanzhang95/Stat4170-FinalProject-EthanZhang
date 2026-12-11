@@ -1,4 +1,4 @@
-"""Reference limit order book built from Databento MBO records (plan v10, Section 2.1).
+"""Reference limit order book built from Databento MBO records.
 
 Plain Python, slow but simple. It is the reference the C++ book builder is tested against, and it is
 itself tested against Databento's MBP-10 file (check_book.py).

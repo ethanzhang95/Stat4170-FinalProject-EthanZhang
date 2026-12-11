@@ -1,5 +1,5 @@
-"""Parity: the C++ replay's forecasts against the Python models on the exported rows of one day
-(plan v10, Section 5.3, correctness). Run after hp_replay for that day.
+"""Parity: the C++ replay's forecasts against the Python models on the exported rows of one day.
+Run after hp_replay for that day.
 
   python python/mbo/check_parity.py <day> <stage> <replay_dir>
 

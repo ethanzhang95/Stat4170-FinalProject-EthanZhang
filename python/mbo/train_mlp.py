@@ -1,4 +1,4 @@
-"""Train the MLP for every horizon (plan v10, Section 3.3), on the Mac GPU (MPS) when available.
+"""Train the MLP for every horizon, on the Mac GPU (MPS) when available.
 
 Inputs: the 52 features plus the last 16 events (7 numbers each), 164 in all. Each input goes through
 a signed log, sign(x) * log1p(|x|), then is standardized with training statistics.

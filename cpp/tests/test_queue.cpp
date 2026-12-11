@@ -1,4 +1,4 @@
-// Hand-made traces for the burst queue (plan v10, Section 4.3).
+// Hand-made traces for the burst queue.
 #include <catch2/catch_test_macros.hpp>
 #include <vector>
 

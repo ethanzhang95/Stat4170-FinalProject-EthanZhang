@@ -1,4 +1,4 @@
-"""Placebo (plan v10, Section 4.7 check 3): pair each forecast with the price move from a different
+"""Placebo: pair each forecast with the price move from a different
 part of the day. If skill comes from real information about the next move (and not from a bug that
 lets the target leak into the forecast), the placebo skill must be about zero or below.
 

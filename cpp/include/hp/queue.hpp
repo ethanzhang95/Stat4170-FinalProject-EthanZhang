@@ -1,4 +1,4 @@
-// Waiting in bursts (plan v10, Section 4.3): one worker, first in, first out, simulated from
+// Waiting in bursts: one worker, first in, first out, simulated from
 // measured times after the replay (the replay itself never sleeps).
 //
 // Event g arrives at a[g] (its exchange timestamp). The worker applies every event's feature update

@@ -1,4 +1,4 @@
-// The fast variants (Dec 8 optimization) give the same answer as the plain ones, bit for bit.
+// The fast variants give the same answer as the plain ones, bit for bit.
 #include <bit>
 #include <cmath>
 #include <cstdint>

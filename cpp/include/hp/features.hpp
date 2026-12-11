@@ -1,5 +1,5 @@
-// The 18 features, updated one event at a time. A line-by-line port of stream_features in
-// python/finance/dev/engine.py (design doc 1.5). Step numbers in the comments match the doc.
+// The 18 CS3 features, updated one event at a time. A line-by-line port of the streaming feature
+// code from the CS3 market maker's Python engine. MboFeatures feeds it quotes and trades.
 //
 // Exactness: every feature except vol_30s is (integer) / (integer) with both values below 2^53.
 // CPython computes that as double(a) / double(b), the same IEEE operation as here, so those 17
@@ -23,7 +23,7 @@ namespace hp {
 
 class FeatureState {
  public:
-  // Index of each feature in x(), in the same order as FEATURES in engine.py.
+  // Index of each feature in x(), in CS3's order.
   enum : int {
     kSpread, kImbalance, kRet100ms, kRet1s, kRet10s, kFlow1s, kFlow10s, kTrades1s, kVol30s,
     kOfi1q, kOfi10q, kOfi100q, kOfi100ms, kOfi1sTime, kOfi1sNorm, kWmidDev, kMsSinceMove, kTradeImb1s

@@ -1,4 +1,4 @@
-"""Write the trained models in the formats the C++ reads (plan v10, Section 5.4).
+"""Write the trained models in the formats the C++ reads.
 
 data/models/<stage>/cpp/
   linear_<h>.bin, trees_small_<h>.bin, trees_big_<h>.bin   HPMD model files (model_file.py)

@@ -1,4 +1,4 @@
-// Databento MBO records and an order book built from them (plan v10, Section 2.1).
+// Databento MBO records and an order book built from them.
 //
 // Records are Databento's own C structs, copied unchanged into data/mbo_bin/*.bin by
 // python/mbo/convert.py behind a 32-byte header (the same layout as EventHeader). The book follows

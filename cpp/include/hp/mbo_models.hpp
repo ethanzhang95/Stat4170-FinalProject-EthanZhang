@@ -1,9 +1,9 @@
-// Models for the MBO forecaster that model.hpp doesn't have (plan v10, Section 3.3).
+// Models for the MBO forecaster that model.hpp doesn't have.
 //
 //   OneFeature  the weighted-mid baseline: forecast = beta * x[k]
 //   Mlp<T, W>   the MLP from python/mbo/train_mlp.py: 164 inputs (52 features + 16 x 7 history),
 //               signed log, standardize, then 164 -> W -> W -> 1 with ReLU. T is the number type
-//               (double, or float as a speed option, plan 5.3).
+//               (double, or float as a speed option).
 //
 // Linear and tree models reuse LinearModelT / FlatTreesT / PointerTreesT from model.hpp with
 // N = MboFeatures::kNumAll. All weights live in memory allocated at load time, 64-byte aligned.
@@ -106,7 +106,7 @@ class Mlp {
   alignas(64) mutable T a1_[W];
 };
 
-// Fast MLP (Dec 8 optimization), float only. Same answer as Mlp<float, W>, bit for bit:
+// Fast MLP, float only. Same answer as Mlp<float, W>, bit for bit:
 //   * The weights are stored transposed and each layer loops "for input c: for output r", so every
 //     output still adds its terms in the same order, but the inner loop runs across the W outputs
 //     with unit stride and the compiler vectorizes it (no reordering of any sum).

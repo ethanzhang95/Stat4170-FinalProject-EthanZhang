@@ -1,10 +1,10 @@
-"""Winning rule, bootstrap and break-even horizon (plan v10, Sections 4.4 and 4.6).
+"""Winning rule, bootstrap and break-even horizon.
 
   python python/mbo/analysis.py pick  <valid.npz> <valid_replay_root>
   python python/mbo/analysis.py judge <test.npz>  <test_replay_root>
 
 pick  (validation days only): for each model family, the deployed variant (flat or pointer trees,
-      double or float MLP: kept only if faster on both median and p99, plan 5.3), then per horizon
+      double or float MLP: kept only if faster on both median and p99), then per horizon
       the SMART model (best skill as if instant) and the FAST model (fastest that beats the driftless
       baseline). Saved to data/models/valid/pairs.json before any test day is scored.
 judge (test days): the pairs from pick, unchanged. At each horizon and reference d, the fast model

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Official timing run on an x86 Linux instance (c7i.2xlarge, Sapphire Rapids), in two phases on one
-# instance (plan v10 Sections 5.1 and 5.2, Dec 8 optimization plan):
+# instance:
 #
 #   sh infra/aws/bench.sh valid   validation days Aug 10-11 with the valid-stage models. Picks the
 #                                 fast-tree group size, times every variant, runs the bit-exact tests

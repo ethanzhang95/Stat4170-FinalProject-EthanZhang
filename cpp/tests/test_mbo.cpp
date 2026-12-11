@@ -110,7 +110,7 @@ TEST_CASE("many orders with colliding hash slots survive deletes", "[mbo]") {
   CHECK(f.b->best_bid_px() == hp::kUndefPrice);
 }
 
-// Plan v10, Section 4.7 check 2: a sweep printed as several records is one exchange event. A forecast
+// Leak check: a sweep printed as several records is one exchange event. A forecast
 // can only be made after a whole event, so it never sees part of the sweep.
 #include "hp/mbo_features.hpp"
 

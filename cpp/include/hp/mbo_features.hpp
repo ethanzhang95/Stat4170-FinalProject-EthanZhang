@@ -1,7 +1,7 @@
-// Features from Databento MBO (plan v10, Section 3.2), computed one exchange event at a time.
+// Features from Databento MBO, computed one exchange event at a time.
 //
-// An exchange event ("group") is every record up to and including the one with the F_LAST flag
-// (plan 2.2). apply() takes one record and returns true at the end of a group. Only then may row()
+// An exchange event ("group") is every record up to and including the one with the F_LAST flag.
+// apply() takes one record and returns true at the end of a group. Only then may row()
 // be called, so a forecast never sees part of an event.
 //
 // Features:

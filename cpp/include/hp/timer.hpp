@@ -1,4 +1,4 @@
-// Cycle-counter timer for the replay (plan v10, Section 5.1).
+// Cycle-counter timer for the replay.
 //
 //   x86-64:  start lfence; rdtsc; lfence, end rdtscp; lfence (sub-ns resolution). Used for official numbers.
 //   macOS:   mach_absolute_time (24 MHz on Apple Silicon, so about 42 ns resolution). Development only.

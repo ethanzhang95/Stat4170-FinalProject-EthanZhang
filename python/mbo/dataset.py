@@ -1,4 +1,4 @@
-"""Load exported days and build targets (plan v10, Sections 2.3 and 3.1).
+"""Load exported days and build targets.
 
 Target at horizon h for a row at exchange event g (time t): the mid after the last event at or
 before t + h, minus the mid after event g, in ticks ($0.01). A row is kept only if t + h is before

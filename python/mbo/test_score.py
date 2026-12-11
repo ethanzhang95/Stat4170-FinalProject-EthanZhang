@@ -1,4 +1,4 @@
-"""Hand-made checks of the timed scoring rule (plan v10, Section 4). Run from the repo root:
+"""Hand-made checks of the timed scoring rule. Run from the repo root:
   python python/mbo/test_score.py
 """
 import sys
