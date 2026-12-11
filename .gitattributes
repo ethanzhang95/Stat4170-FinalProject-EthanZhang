@@ -3,3 +3,4 @@
 *.npz binary
 *.zip binary
 *.bin binary
+*.ipynb linguist-documentation
