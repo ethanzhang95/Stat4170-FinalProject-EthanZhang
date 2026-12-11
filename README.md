@@ -118,8 +118,7 @@ Level 2 needs **16 GB** of memory and about **150 GB** of free disk. Level 1 nee
 
 **Then, on either**
 
-1. Get the repo and go into it. The repo is private, so `git` asks for your GitHub user name and, as the
-   password, a personal access token (GitHub, Settings, Developer settings, Personal access tokens):
+1. Get the repo and go into it:
 
    ```
    git clone https://github.com/ethanzhang95/Stat4170-FinalProject-EthanZhang.git
